@@ -88,15 +88,24 @@ def blur_rgb(a, s):
     return np.dstack([nd.gaussian_filter(a[..., c], s) for c in range(3)])
 
 
+def okr(v, max_):
+    """Индекс пикселя поля по координате: те же целые, что `np.clip(np.round(v).astype(int), 0, max_)`
+    (оба округляют к ближайшему чётному), но питоном: на скалярной выборке из поля это ~20 раз быстрее
+    и НЕ трогает dtype поля — скаляр возвращается того же типа, что и у `m[i, j]` (поля flow — float32,
+    widening в float64 сдвинул бы гейты вида `c_ > 0.32` и последние биты путей)."""
+    i = round(float(v))
+    return max_ if i > max_ else (0 if i < 0 else i)
+
+
 def sample(m, x, y):
-    return m[np.clip(np.round(y).astype(int), 0, m.shape[0] - 1),
-             np.clip(np.round(x).astype(int), 0, m.shape[1] - 1)]
+    return m[okr(y, m.shape[0] - 1), okr(x, m.shape[1] - 1)]
 
 
 def streamline(ang, x, y, step_px, n, rng, sign=1.0):
     """Интегрирование поля направлений (RK2) — путь хода длиной n*step px от точки (x, y)."""
     H, W = ang.shape
     pts = [[x, y]]
+    r = rng.random                      # тот же поток, вызывается в том же порядке
     for i in range(n):
         a0 = sample(ang, x, y)
         dx, dy = np.cos(a0) * sign, np.sin(a0) * sign
@@ -106,7 +115,7 @@ def streamline(ang, x, y, step_px, n, rng, sign=1.0):
         x, y = x + dx * step_px, y + dy * step_px
         if not (0 <= x < W and 0 <= y < H):
             break
-        pts.append([x + (rng.random() - 0.5) * step_px * 0.15, y + (rng.random() - 0.5) * step_px * 0.15])
+        pts.append([x + (r() - 0.5) * step_px * 0.15, y + (r() - 0.5) * step_px * 0.15])
     return np.asarray(pts, float)
 
 
@@ -120,7 +129,8 @@ def обход(W, H, отступ, шаг_x, шаг_y, rng, перемешать
     ходы из разных мест листа считаются разом."""
     xs = np.arange(отступ, W, шаг_x)
     ys = np.arange(отступ, H, шаг_y)
-    n = len(xs) * len(ys)
+    nx, ny = len(xs), len(ys)
+    n = nx * ny
     if перемешать and n > 1:
         шаг = max(1, int(n * 0.6180339887))
         from math import gcd
@@ -129,9 +139,15 @@ def обход(W, H, отступ, шаг_x, шаг_y, rng, перемешать
         порядок = (np.arange(n) * шаг) % n
     else:
         порядок = np.arange(n)
-    for k in порядок:
-        yield xs[k % len(xs)] + (rng.random() - 0.5) * шаг_x * 0.5, \
-            ys[k // len(xs)] + (rng.random() - 0.5) * шаг_y * 0.5
+    # Базы точек снимаем одним векторным gather-ом: bx[j], by[j] — те же np.float64, что
+    # `xs[k % nx]`, `ys[k // nx]` поштучно (списки питона нельзя: тип float вместо np.float64
+    # меняет промоушен в streamline — путь едет в float32). Джиттер ниже — те же операции
+    # в том же порядке над теми же значениями rng (2 тяжа на точку, сначала x).
+    bx = xs[порядок % nx]
+    by = ys[порядок // nx]
+    r = rng.random
+    for j in range(n):
+        yield bx[j] + (r() - 0.5) * шаг_x * 0.5, by[j] + (r() - 0.5) * шаг_y * 0.5
 
 
 def tone_jitter(rgb, rng, dL=0.035, dT=0.025):
@@ -142,6 +158,21 @@ def tone_jitter(rgb, rng, dL=0.035, dT=0.025):
     out[:, 1] = np.clip(out[:, 1] + j, 0, 1)
     out[:, 2] = np.clip(out[:, 2] + j - w, 0, 1)
     return (out * 255 + 0.5).astype(np.uint8)
+
+
+def тон_скаляр(c, rng, dL=0.035, dT=0.025):
+    """tone_jitter на одном пикселе: `тон_скаляр(col[y, x], rng, ...)` побитово равен
+    `tone_jitter(col[y, x][None], rng, ...)[0]` (сверено на реальном col с 20000 точек).
+    Те же rng-тяги в том же порядке; та же арифметика точность-в-точность: каналы col — float32,
+    сдвиги j/w — float64, канал при записи в float32-массив округляется туда же, куда в оригинале
+    при присваивании в срез; `* 255 + 0.5` — в float32, `astype(uint8)` — усечение."""
+    j = float(((rng.random(1) - 0.5) * 2 * dL)[0])
+    w = float(((rng.random(1) - 0.5) * 2 * dT)[0])
+    o = np.empty(3, np.float32)
+    o[0] = min(max(float(c[0]) + j + w, 0.0), 1.0)
+    o[1] = min(max(float(c[1]) + j, 0.0), 1.0)
+    o[2] = min(max(float(c[2]) + j - w, 0.0), 1.0)
+    return ((o * 255.0) + 0.5).astype(np.uint8)
 
 
 def пл(x):
@@ -223,20 +254,21 @@ def stage_1(h, src, rng, W, H, pool=None):
     k = Кисть.из_файла(PRESET('плоская'), ширина=кш(130), разброс_тона=0.5)
     col = blur_rgb(src, 30)
     ang, _, _ = flow(src, 18.0)
+    шагx = пл(120.0)                      # инварианты цикла — считаем один раз (те же числа)
+    nhod = int(W / шагx) + 2
+    сдвиг_у, пролёт = пл(70.0), пл(30.0)
     y = 60.0
     while y < H:
         x = -40.0 if int(y / 120) % 2 == 0 else W + 40.0
         sign = 1.0 if x < 0 else -1.0
-        path = streamline(ang, x, y, пл(120.0), int(W / пл(120.0)) + 2, rng, sign)
+        path = streamline(ang, x, y, шагx, nhod, rng, sign)
         if len(path) > 1:
             path[:, 1] += (rng.random(len(path)) - 0.5) * 30
             mid = path[len(path) // 2]
-            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
-                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng,
-                            0.02, 0.015)[0]
+            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.02, 0.015)
             lay(h, k, path, tuple(c), rng, 0.7, 'подмалёвок', 0.5, 0.5, 'подмалёвок')
             k.вытереть()
-        y += пл(70) + rng.random() * пл(30)
+        y += сдвиг_у + rng.random() * пролёт
     return None
 
 
@@ -247,9 +279,10 @@ def stage_2(h, src, rng, W, H, pool=None):
     col = blur_rgb(src, 7.0)
     ang, coh, mag = flow(src, 6.0)
     step = пл(36.0)
+    разброс = пл(70.0)                    # то же число, что пл(70) в теле — вынесено из цикла
     for x, y in обход(W, H, 40.0, пл(44), пл(40), rng, ПОРЯДОК == 'черед'):
-        xs = x + (rng.random() - 0.5) * пл(70)
-        ys = y + (rng.random() - 0.5) * пл(70)
+        xs = x + (rng.random() - 0.5) * разброс
+        ys = y + (rng.random() - 0.5) * разброс
         c_, m_ = sample(coh, xs, ys), sample(mag, xs, ys)
         j = min(3, int(m_ * 4))
         br = flats[j] if c_ > 0.30 else rnds[j]
@@ -258,8 +291,7 @@ def stage_2(h, src, rng, W, H, pool=None):
         L = int(4 + 3 * (1 - m_))
         path = streamline(ang, xs, ys, step, L, rng, 1.0 if rng.random() < 0.5 else -1.0)
         mid = path[len(path) // 2]
-        c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
-                            np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng)[0]
+        c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng)
         lay(h, br, path, tuple(c), rng, 0.6 + 0.15 * c_, 'массы', 0.4, 0.2, 'массы')
     return None
 
@@ -270,19 +302,20 @@ def stage_3(h, src, rng, W, H, pool=None):
     shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0)
     col = blur_rgb(src, 2.0)
     ang, coh, mag = flow(src, 2.0)
+    разброс = пл(40.0)                    # те же числа, вынесены из цикла
+    шагx = пл(22.0)
     n = 0
     for x, y in обход(W, H, 26.0, пл(30), пл(26), rng, ПОРЯДОК == 'черед'):
-        xs = x + (rng.random() - 0.5) * пл(40)
-        ys = y + (rng.random() - 0.5) * пл(40)
+        xs = x + (rng.random() - 0.5) * разброс
+        ys = y + (rng.random() - 0.5) * разброс
         c_, m_ = sample(coh, xs, ys), sample(mag, xs, ys)
         if c_ > 0.32 or m_ > 0.34:
             br = rnds[min(3, int((1 - m_) * 4))] if c_ > 0.45 else shag
             if pool is not None:
                 br = pool.взять(br, xs, ys)   # --пул-кистей: копия этой кисти для этой ячейки
-            path = streamline(ang, xs, ys, пл(22.0), int(3 + 3 * c_), rng, 1.0 if rng.random() < 0.5 else -1.0)
+            path = streamline(ang, xs, ys, шагx, int(3 + 3 * c_), rng, 1.0 if rng.random() < 0.5 else -1.0)
             mid = path[len(path) // 2]
-            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
-                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng, 0.03, 0.02)[0]
+            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.03, 0.02)
             lay(h, br, path, tuple(c), rng, 0.55 + 0.2 * c_, 'письмо', 0.32, None, 'письмо')
             n += 1
     return n
@@ -298,21 +331,23 @@ def stage_4(h, src, rng, W, H, pool=None):
     dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
     light = nd.binary_dilation((L - nd.uniform_filter(L, 41)) > 0.07, iterations=2)
     edge = nd.binary_dilation((mag > 0.30) & (coh > 0.25), iterations=1)
+    разброс = пл(26.0)                    # те же числа, вынесены из цикла
+    шагx = пл(24.0)
     n = 0
     for x, y in обход(W, H, 20.0, пл(26), пл(22), rng, ПОРЯДОК == 'черед'):
-        xs = x + (rng.random() - 0.5) * пл(26)
-        ys = y + (rng.random() - 0.5) * пл(26)
-        xi, yi = int(np.clip(xs, 0, W - 1)), int(np.clip(ys, 0, H - 1))
+        xs = x + (rng.random() - 0.5) * разброс
+        ys = y + (rng.random() - 0.5) * разброс
+        # то же усечение, что `int(np.clip(v, 0, предел))`: min/max по месту, int() — отсечение
+        xi, yi = int(min(max(xs, 0), W - 1)), int(min(max(ys, 0), H - 1))
         hit = dark[yi, xi] | light[yi, xi] | edge[yi, xi]
         if hit and rng.random() < 0.30:
             br = liner if sample(mag, xs, ys) > 0.6 else narrow
             if pool is not None:
                 br = pool.взять(br, xs, ys)   # --пул-кистей: копия этой кисти для этой ячейки
-            path = streamline(ang, xs, ys, пл(24.0), int(2 + 4 * rng.random()), rng,
+            path = streamline(ang, xs, ys, шагx, int(2 + 4 * rng.random()), rng,
                               1.0 if rng.random() < 0.5 else -1.0)
             mid = path[len(path) // 2]
-            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
-                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng, 0.02, 0.012)[0]
+            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.02, 0.012)
             lay(h, br, path, tuple(c), rng, 0.72, 'акценты', 0.5, 0.35, 'акценты')
             n += 1
     return n
