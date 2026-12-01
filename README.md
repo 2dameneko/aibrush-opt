@@ -24,22 +24,73 @@ The first thing you'll want to build is an automaton: "compare the canvas to the
 
 ## What this repository adds (aibrush-opt)
 
-Same engine, painted faster and with a front door:
+Same engine, painted faster and with a front door.
 
-* **Bit-exact speed-up.** The hot stages of a stroke are ported from NumPy to Rust
-  (`разработка/kistbox`), reproducing the same floating-point results down to the order
-  of additions (including NumPy's own BLAS reduction order). A 1400 px sheet paints in
-  half the time; a 2800 px sheet paints in bands across processes. Every change is
-  accepted only when the whole sheet has the same md5 as before — see [OPTIMIZATION.md](OPTIMIZATION.md).
-* **Pipeline CLI.** `разработка/paint_copy2.py` (single process) and `разработка/paint_bands.py`
-  (bands + halo) paint a photo in the manner at a given sheet size and seed; the reference
-  presets live in `app/recipes/oil-bands-2800.json`.
-* **Web front.** `app/run.cmd` starts a local server (FastAPI + vanilla canvas, nothing to
-  build) at `http://127.0.0.1:8123`: drop a photo, move a 1:1 preview loupe over it,
-  pick a preset, render now or queue a batch, save `copy.png`. See [app/README.md](app/README.md).
+**Differences from upstream [aibrush](https://github.com/neokrasav4ik/aibrush):**
 
-The engine itself is untouched in spirit: the golden sheets from the command line and from
-the web app are bit-identical (`pytest app -m slow` keeps them honest).
+* the engine in `движок/` is **read-only here** — no painting logic changed; golden sheets
+  from this repository are bit-identical to the engine's own output;
+* new in `разработка/`: a Rust kernel `kistbox` (bit-exact ports of the hot stages), a band
+  renderer that paints one sheet across processes, acceptance gates and timing probes;
+* new in `app/`: a local web studio (preview loupe, presets, queue, render-now) and the
+  reference preset file with measured times;
+* new docs: this section, [OPTIMIZATION.md](OPTIMIZATION.md) (what was ported, numbers,
+  traps, how to reproduce), `app/README.md`;
+* pinned reality, not preference: golden renders need numpy 2.2.6 — its OpenBLAS reduction
+  order is part of the result.
+
+### Rust kernels — same pixels, twice the speed
+
+The hot stages of a stroke (masks, noise, film, leveling, spreading, tone, color, the
+stroke tail) are ported from NumPy to Rust in `разработка/kistbox`. The port is **bit-exact**:
+the Rust side reproduces the exact order of floating-point additions NumPy used — down to
+reproducing NumPy's own BLAS reduction order by calling the same OpenBLAS it ships. Every
+change is accepted only when the whole painted sheet has the **same md5** as before, and
+it lost an A/B race on wall-clock time otherwise — so the speed-up is free, not a trade:
+
+| render | Python (NumPy) | with Rust kernels |
+|---|---|---|
+| 1400 px, one process | 137 s | **63.5 s** — ×2.16 |
+| 2800 px, 14 parallel bands | 328 s | **218 s** |
+| 2800 px vs one-process Python | ~9 min | **218 s** — ×2.5 |
+
+Golden sheets that `pytest app -m slow` keeps honest: 700 px `5d5a6e4d…`, 1400 px `adbc5ff8…`
+(both also reproducible from the command line below). Details and reproduction: [OPTIMIZATION.md](OPTIMIZATION.md).
+
+### Web front — drop a photo, watch it paint
+
+```
+app\run.cmd
+```
+
+Starts a local studio at `http://127.0.0.1:8123/` (nothing to build): drop photos or
+Ctrl+V, move a 1:1 **loupe** over the picture — it paints exactly the area under it in
+~12 s — pick a preset (card shows what it does and ≈time), tune sliders, then “⚡ Render
+now” for one sheet or queue a batch. The finished sheet opens with a Photo ↔ Painting
+A/B slider, md5 and Save buttons. See [app/README.md](app/README.md).
+
+### Command line — for hands-on conversion
+
+Single process:
+
+```bat
+cd разработка
+set PYTHONPATH=%CD%\..\движок;%CD%\windll_patch
+python paint_copy2.py --src photo.png --out sheet --side 1400 --seed 11 ^
+       --кисть 0.85 --плотность 2.0 --fast
+```
+
+Big sheets across processes (bands painted in parallel, `--гало` overlap keeps seams invisible):
+
+```bat
+python paint_bands.py --src photo.png --out sheet --side 2800 --seed 11 ^
+       --полосы 14 --ось x --гало 160 --кисть 0.85 --плотность 2.0 --fast
+```
+
+`sheet\copy.png` is the painting (`copy_flat.png` — without the canvas texture). Reference
+presets with measured times live in `app/recipes/oil-bands-2800.json`. `--без-нативных`
+falls back to the pure NumPy path — identical pixels, ~2× slower. Versions matter for
+reproducing the golden md5: numpy 2.2.6 (see OPTIMIZATION.md).
 
 ## License
 
