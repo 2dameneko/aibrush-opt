@@ -1,0 +1,335 @@
+"""Копия картины движком «Кисть», вариант 2: мазки-линии тока по полю направлений.
+
+Отличие от варианта 1: мазки не ставятся сеткой (оттого выходил мозаичный пуантилизм), а
+ведутся по линиям тока крупного поля направлений оригинала — как кисть ведут по форме.
+Этапы:
+  1. подмалёвок — плоская 130 px, длинные ходы (8 ширин) по горизонтали масс, сильно размытый цвет;
+  2. массы — плоская 60/круглая 44 по линиям тока среднего масштаба, длина 5-7 ширин;
+  3. письмо — круглая 20/растрёпанная 26 по линиям тока мелкого масштаба, только где деталь;
+  4. акценты — узкая 9-14 по сильным краям и светам, 3-6 ширин.
+Между этапами сушка; цвет — из оригинала с лёгким разбросом тона и тепла.
+"""
+import argparse
+import os
+import sys
+import time
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+
+# Движок лежит рядом с этим файлом: `форк/разработка/paint_copy2.py` → `форк/движок`.
+# Переменная AIBRUSH_ROOT перекрывает (например, для сравнения с другой версией движка).
+ROOT = os.environ.get('AIBRUSH_ROOT') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENGINE = os.path.join(ROOT, 'движок')
+sys.path.insert(0, ENGINE)
+from кисть import Холст, Кисть, жест  # noqa: E402
+
+PRESET = lambda n: os.path.join(ENGINE, 'пресеты', n + '.json')  # noqa: E731
+
+
+def включить_нативные():
+    """Горячие функции движка — Rust-ядрами `kistbox` (свёртки, брызги, цикл контактов мазка).
+
+    Лист от этого НЕ меняется (сверено побитово: `verify_native.py`, гейты 700/1400 px, и все
+    мазки листа проходят через ядро, `native.отчёт_цикла`), а времени на листе 1400 px это стоит
+    на 40 % меньше: 138 с → 81 с. Поэтому ядра включены и здесь, и в `paint_bands` по умолчанию.
+    Отключить: `--без-нативных` или `KIST_NATIVE=0` (именно env читают процессы-полосы).
+    Нет собранного ядра (`kistbox/target/release/kistbox.dll`) — считаем на numpy, как раньше.
+    """
+    if os.environ.get('KIST_NATIVE', '1') == '0':
+        return False
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import native
+        части = os.environ['KIST_NATIVE'] = os.environ.get('KIST_NATIVE', '1')
+        native.поставить(только=None if части == '1'
+                         else tuple(x for x in части.split(',') if x) or None)
+    except Exception as e:                            # нет dll / чужая сборка — не беда, медленнее
+        print('  Rust-ядра не подключены: %s: %s' % (type(e).__name__, e), flush=True)
+        os.environ['KIST_NATIVE'] = '0'               # детям (процессам-полосам) тоже не надо
+        return False
+    return True
+
+
+# ---------------------------------------------------------------- оригинал
+def load_source(path, long_side):
+    im = Image.open(path)
+    a = np.asarray(im)
+    if a.dtype == np.uint16:
+        a = (a // 257).astype(np.uint8)
+    elif a.dtype != np.uint8:
+        a = np.clip(a, 0, 255).astype(np.uint8)
+    im = Image.fromarray(a[..., :3]).convert('RGB')
+    k = long_side / max(im.size)
+    if k < 1.0:
+        im = im.resize((int(round(im.size[0] * k)), int(round(im.size[1] * k))), Image.LANCZOS)
+    return np.asarray(im, np.float32) / 255.0
+
+
+def flow(a, sigma):
+    """Поле направлений вдоль краёв (структурный тензор на масштабе sigma) + согласованность + сила."""
+    L = nd.gaussian_filter(a.mean(2), sigma)
+    gy, gx = np.gradient(L)
+    jxx = nd.gaussian_filter(gx * gx, sigma)
+    jyy = nd.gaussian_filter(gy * gy, sigma)
+    jxy = nd.gaussian_filter(gx * gy, sigma)
+    grad = 0.5 * np.arctan2(2 * jxy, jxx - jyy)
+    coh = np.hypot(jxx - jyy, 2 * jxy) / (jxx + jyy + 1e-9)
+    mag = np.clip(np.hypot(jxx, 2 * jxy, jyy) * 400, 0, 1)
+    # поле сглаживаем поворото-устойчиво: усредняем векторы 2a (направление — без начала и конца)
+    a2 = 2 * (grad + np.pi / 2)
+    cs, sn = nd.gaussian_filter(np.cos(a2), sigma), nd.gaussian_filter(np.sin(a2), sigma)
+    ang = 0.5 * np.arctan2(sn, cs)
+    return ang, coh, mag
+
+
+def blur_rgb(a, s):
+    return np.dstack([nd.gaussian_filter(a[..., c], s) for c in range(3)])
+
+
+def sample(m, x, y):
+    return m[np.clip(np.round(y).astype(int), 0, m.shape[0] - 1),
+             np.clip(np.round(x).astype(int), 0, m.shape[1] - 1)]
+
+
+def streamline(ang, x, y, step_px, n, rng, sign=1.0):
+    """Интегрирование поля направлений (RK2) — путь хода длиной n*step px от точки (x, y)."""
+    H, W = ang.shape
+    pts = [[x, y]]
+    for i in range(n):
+        a0 = sample(ang, x, y)
+        dx, dy = np.cos(a0) * sign, np.sin(a0) * sign
+        x2, y2 = x + dx * step_px / 2, y + dy * step_px / 2
+        a1 = sample(ang, x2, y2)
+        dx, dy = np.cos(a1) * sign, np.sin(a1) * sign
+        x, y = x + dx * step_px, y + dy * step_px
+        if not (0 <= x < W and 0 <= y < H):
+            break
+        pts.append([x + (rng.random() - 0.5) * step_px * 0.15, y + (rng.random() - 0.5) * step_px * 0.15])
+    return np.asarray(pts, float)
+
+
+def обход(W, H, отступ, шаг_x, шаг_y, rng, перемешать=True):
+    """Точки сетки хода. `перемешать` — порядок, где соседние по времени точки в разных концах
+    листа (шаг, взаимно простой с числом точек: одна циклическая перестановка).
+
+    Это про скорость: движок считает мазки processes-ами только пока их рамки не пересекаются
+    («мазок, чья рамка пересекает рамку более раннего, обязан идти после него» — СПРАВОЧНИК).
+    Порядком строка-за-строкой все ходы перекрываются и очередь стоит на одном ядре; вперемешку
+    ходы из разных мест листа считаются разом."""
+    xs = np.arange(отступ, W, шаг_x)
+    ys = np.arange(отступ, H, шаг_y)
+    n = len(xs) * len(ys)
+    if перемешать and n > 1:
+        шаг = max(1, int(n * 0.6180339887))
+        from math import gcd
+        while gcd(шаг, n) != 1:
+            шаг += 1
+        порядок = (np.arange(n) * шаг) % n
+    else:
+        порядок = np.arange(n)
+    for k in порядок:
+        yield xs[k % len(xs)] + (rng.random() - 0.5) * шаг_x * 0.5, \
+            ys[k // len(xs)] + (rng.random() - 0.5) * шаг_y * 0.5
+
+
+def tone_jitter(rgb, rng, dL=0.035, dT=0.025):
+    j = (rng.random(len(rgb)) - 0.5) * 2 * dL
+    w = (rng.random(len(rgb)) - 0.5) * 2 * dT
+    out = rgb.copy()
+    out[:, 0] = np.clip(out[:, 0] + j + w, 0, 1)
+    out[:, 1] = np.clip(out[:, 1] + j, 0, 1)
+    out[:, 2] = np.clip(out[:, 2] + j - w, 0, 1)
+    return (out * 255 + 0.5).astype(np.uint8)
+
+
+def пл(x):
+    """Шаг сетки ходов: --плотность 2 => вдвое больше мазков (время растёт пропорционально)."""
+    return float(x) / ПЛОТНОСТЬ
+
+
+def кш(x):
+    """Ширина кисти: --кисть 0.7 => мазки мельче (детали больше, тот же счётчик мазков)."""
+    return max(2.0, float(x) * КИСТЬ)
+
+
+РОВНО = float(os.environ.get('KIST_ROVNO', '1'))
+# Множитель `ровно` (текучесть) через KIST_ROVNO. Это про скорость: выравнивание текучей краски
+# (`_ровнять`: тройная коробочная свёртка + 48-канальное размывание пигментов) стоит ~23 % времени
+# листа. 0 = пишет «как легло», борозды остаются резче — для нашей живописи чаще даже лучше.
+
+
+def lay(h, brush, path, color, rng, нажим=0.65, слой='основа', нагрузка=0.4, ровно=None, объект=None,
+        вид='остановка'):
+    if len(path) < 2:
+        return
+    w = brush.ширина if hasattr(brush, 'ширина') else 40
+    pts = жест(path.tolist(), w, вид, rng, нажим=нажим)
+    if ровно is not None and РОВНО != 1.0:
+        ровно = min(1.0, ровно * РОВНО) or None
+    h.мазок(pts, color, brush, слой=слой, нагрузка=нагрузка, ровно=ровно, объект=объект)
+
+
+# ---------------------------------------------------------------- этапы
+ПЛОТНОСТЬ = 1.0   # множитель числа мазков (ставит main из --плотность)
+КИСТЬ = 1.0       # множитель ширины всех кистей (--кисть)
+ПОРЯДОК = 'черед'  # 'лист' — сетка строка за строкой; 'черед' — вперемешку (движок успевает
+                  # считать мазки на нескольких ядрах: непересекающиеся рамки)
+
+
+def stage_1(h, src, rng, W, H):
+    """Подмалёвок: широкая плоская, длинные ходы поперёк листа, цвет с большого размытия."""
+    k = Кисть.из_файла(PRESET('плоская'), ширина=кш(130), разброс_тона=0.5)
+    col = blur_rgb(src, 30)
+    ang, _, _ = flow(src, 18.0)
+    y = 60.0
+    while y < H:
+        x = -40.0 if int(y / 120) % 2 == 0 else W + 40.0
+        sign = 1.0 if x < 0 else -1.0
+        path = streamline(ang, x, y, пл(120.0), int(W / пл(120.0)) + 2, rng, sign)
+        if len(path) > 1:
+            path[:, 1] += (rng.random(len(path)) - 0.5) * 30
+            mid = path[len(path) // 2]
+            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
+                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng,
+                            0.02, 0.015)[0]
+            lay(h, k, path, tuple(c), rng, 0.7, 'подмалёвок', 0.5, 0.5, 'подмалёвок')
+            k.вытереть()
+        y += пл(70) + rng.random() * пл(30)
+    return None
+
+
+def stage_2(h, src, rng, W, H):
+    """Массы: ходы по линиям тока среднего масштаба, в глади шире, в детали уже."""
+    flats = [Кисть.из_файла(PRESET('плоская'), ширина=кш(w), разброс_тона=0.7) for w in (60, 50, 40, 36)]
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.8) for w in (44, 38, 30, 26)]
+    col = blur_rgb(src, 7.0)
+    ang, coh, mag = flow(src, 6.0)
+    step = пл(36.0)
+    for x, y in обход(W, H, 40.0, пл(44), пл(40), rng, ПОРЯДОК == 'черед'):
+        xs = x + (rng.random() - 0.5) * пл(70)
+        ys = y + (rng.random() - 0.5) * пл(70)
+        c_, m_ = sample(coh, xs, ys), sample(mag, xs, ys)
+        j = min(3, int(m_ * 4))
+        br = flats[j] if c_ > 0.30 else rnds[j]
+        L = int(4 + 3 * (1 - m_))
+        path = streamline(ang, xs, ys, step, L, rng, 1.0 if rng.random() < 0.5 else -1.0)
+        mid = path[len(path) // 2]
+        c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
+                            np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng)[0]
+        lay(h, br, path, tuple(c), rng, 0.6 + 0.15 * c_, 'массы', 0.4, 0.2, 'массы')
+    return None
+
+
+def stage_3(h, src, rng, W, H):
+    """Письмо по деталям: мелкие ходы по току мелкого масштаба, только где согласованность или сила велики."""
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9) for w in (23, 20, 17, 15)]
+    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0)
+    col = blur_rgb(src, 2.0)
+    ang, coh, mag = flow(src, 2.0)
+    n = 0
+    for x, y in обход(W, H, 26.0, пл(30), пл(26), rng, ПОРЯДОК == 'черед'):
+        xs = x + (rng.random() - 0.5) * пл(40)
+        ys = y + (rng.random() - 0.5) * пл(40)
+        c_, m_ = sample(coh, xs, ys), sample(mag, xs, ys)
+        if c_ > 0.32 or m_ > 0.34:
+            br = rnds[min(3, int((1 - m_) * 4))] if c_ > 0.45 else shag
+            path = streamline(ang, xs, ys, пл(22.0), int(3 + 3 * c_), rng, 1.0 if rng.random() < 0.5 else -1.0)
+            mid = path[len(path) // 2]
+            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
+                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng, 0.03, 0.02)[0]
+            lay(h, br, path, tuple(c), rng, 0.55 + 0.2 * c_, 'письмо', 0.32, None, 'письмо')
+            n += 1
+    return n
+
+
+def stage_4(h, src, rng, W, H):
+    """Акценты: тёмные контуры и света — узкая плоская и лайнер, короткие ходы по краю."""
+    narrow = Кисть.из_файла(PRESET('плоская_узкая'), ширина=кш(11), разброс_тона=0.8)
+    liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
+    col = blur_rgb(src, 1.0)
+    ang, coh, mag = flow(src, 1.5)
+    L = src.mean(2)
+    dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
+    light = nd.binary_dilation((L - nd.uniform_filter(L, 41)) > 0.07, iterations=2)
+    edge = nd.binary_dilation((mag > 0.30) & (coh > 0.25), iterations=1)
+    n = 0
+    for x, y in обход(W, H, 20.0, пл(26), пл(22), rng, ПОРЯДОК == 'черед'):
+        xs = x + (rng.random() - 0.5) * пл(26)
+        ys = y + (rng.random() - 0.5) * пл(26)
+        xi, yi = int(np.clip(xs, 0, W - 1)), int(np.clip(ys, 0, H - 1))
+        hit = dark[yi, xi] | light[yi, xi] | edge[yi, xi]
+        if hit and rng.random() < 0.30:
+            br = liner if sample(mag, xs, ys) > 0.6 else narrow
+            path = streamline(ang, xs, ys, пл(24.0), int(2 + 4 * rng.random()), rng,
+                              1.0 if rng.random() < 0.5 else -1.0)
+            mid = path[len(path) // 2]
+            c = tone_jitter(col[np.clip(np.round(mid[1]).astype(int), 0, H - 1),
+                               np.clip(np.round(mid[0]).astype(int), 0, W - 1)][None], rng, 0.02, 0.012)[0]
+            lay(h, br, path, tuple(c), rng, 0.72, 'акценты', 0.5, 0.35, 'акценты')
+            n += 1
+    return n
+
+
+STAGES = [('подмалёвок', stage_1), ('массы', stage_2), ('письмо', stage_3), ('акценты', stage_4)]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--src', required=True)
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--side', type=int, default=1400)
+    ap.add_argument('--seed', type=int, default=11)
+    ap.add_argument('--stages', default='1234')
+    ap.add_argument('--fast', action='store_true', help='без ответов мазков и подсказок: пачка кладётся быстрее')
+    ap.add_argument('--cores', type=int, default=1)
+    ap.add_argument('--без-нативных', action='store_false', dest='нативные',
+                    help='не подменять горячие функции движка Rust-ядрами (kistbox): лист тот же, медленнее')
+    ap.add_argument('--плотность', type=float, default=1.0, dest='плотность',
+                    help='шаги сетки мазков делятся на это: 2 => ~4x мазков и ~4x времени')
+    ap.add_argument('--кисть', type=float, default=1.0, help='множитель ширины всех кистей: 0.6 => мельче мазок')
+    ap.add_argument('--порядок', default='черед', choices=('лист', 'черед'),
+                    help='обход сетки: «лист» — строка за строкой, «черед» — вперемешку (нужно для ядер)')
+    ap.add_argument('--грунт', default='214,206,193')
+    ap.add_argument('--без-обзора', dest='обзор', action='store_false',
+                    help='не писать обзор.png: лист от него не зависит (обзор только читает холст), '
+                         'экономия ~3,5 полных кадров на лист')
+    a = ap.parse_args()
+    global ПЛОТНОСТЬ, КИСТЬ, ПОРЯДОК
+    if not a.нативные:
+        os.environ['KIST_NATIVE'] = '0'
+    включить_нативные()
+    ПЛОТНОСТЬ, КИСТЬ = a.плотность, a.кисть
+    ПОРЯДОК = {'list': 'лист', 'inter': 'черед'}.get(os.environ.get('KIST_ORDER', ''), a.порядок)
+    os.makedirs(a.out, exist_ok=True)
+    t0 = time.time()
+    if a.fast:
+        os.environ['KIST_HINTS'] = '0'        # движок читает это при каждой подсказке
+
+    src = load_source(a.src, a.side)
+    H, W = src.shape[:2]
+    print(f'оригинал {W}x{H}', flush=True)
+    грунт = tuple(int(v) for v in a.грунт.split(','))
+    h = Холст(W, H, грунт=грунт, px_на_мм=8.0, ядра=a.cores, замер=not a.fast,
+              журнал=os.path.join(a.out, 'copy.jsonl'))
+    rng = np.random.default_rng(a.seed)
+    h.палитра_с(образец=src, n=14, путь=os.path.join(a.out, 'палитра.png'))
+    for i, (name, fn) in enumerate(STAGES, 1):
+        if str(i) not in a.stages:
+            continue
+        h.пометка(name, этап=i, объект=name)
+        t1 = time.time()
+        n = fn(h, src, rng, W, H)
+        h.подсушить(1.0)
+        print(f'  этап {i} {name}: {n if n is not None else ""} {time.time() - t1:.0f} с', flush=True)
+    h.досчитать()
+    h.png(os.path.join(a.out, 'copy.png'))
+    h.png(os.path.join(a.out, 'copy_flat.png'), свет=False)
+    if a.обзор:
+        h.обзор(цель=a.src, путь=os.path.join(a.out, 'обзор.png'))
+    print(f'итого {time.time() - t0:.0f} с · мазков {h.сводка() if False else ""} → {a.out}', flush=True)
+
+
+if __name__ == '__main__':
+    main()

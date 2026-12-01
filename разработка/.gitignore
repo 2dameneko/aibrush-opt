@@ -1,0 +1,25 @@
+# Development artifacts: everything here is reproducible by a command, so it stays out of git.
+__pycache__/
+*.pyc
+
+# Rust build artifacts (`cargo build --release` inside kistbox/)
+kistbox/target/
+
+# snapshots of real engine arrays (262 MB), reproduce with `python dump_kist.py`
+kist_dumps.npz
+
+# sheets our scripts paint land next to the scripts by default
+out/
+out_*/
+*_out/
+preview/
+
+# cProfile dumps written by profile_native.py --stats
+*.stats
+
+# working sheets and snapshots of the painting ops (reproducible by the op scripts)
+op1/*.png
+op2/*.png
+op1/*.npz
+op2/*.npz
+*.сделан
