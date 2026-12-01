@@ -1,0 +1,195 @@
+/* Brush — dark UI; the surround of the artwork is mid-grey (#7f7f7f) on purpose:
+   on black, the warm oil palette looks different from the printed sheet and colour
+   judgements go wrong (customer decision, see README). */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
+  background: #17181b; color: #d8d8dc;
+}
+#app { display: flex; flex-direction: column; height: 100%; }
+header {
+  display: flex; gap: 14px; align-items: baseline; padding: 6px 12px;
+  background: #1f2024; border-bottom: 1px solid #2c2d33;
+}
+header > b { white-space: nowrap; }
+#картина { color: #aab; font-size: 12px; min-width: 0; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; }
+#состояние { flex: 1; min-width: 0; text-align: right; font-size: 12px; color: #9ab;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#состояние.ждёт { color: #eab54f; }
+#состояние.готово { color: #6f6; }
+#среда { color: #667; cursor: help; }
+main { flex: 1; display: flex; min-height: 0; }
+#слева { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#вьювер { flex: 1; position: relative; min-width: 0; background: #7f7f7f; }
+#холст { width: 100%; height: 100%; display: block; cursor: grab; }
+#холст.тащу { cursor: grabbing; }
+.подсказка {
+  position: absolute; left: 8px; right: 8px; bottom: 6px; pointer-events: none;
+  color: #e6e6e6b3; font-size: 11px; text-shadow: 0 1px 3px #000c;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* empty state: big, obvious, non-interactive (drop goes through to the window) */
+#пусто {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px;
+  align-items: center; justify-content: center; pointer-events: none; color: #f2f2f2;
+  text-shadow: 0 2px 10px #0006;
+}
+#пусто .иконка { font-size: 64px; opacity: .85; }
+#пусто .главный-текст { font-size: 26px; font-weight: 600; }
+#пусто .подпись { font-size: 13px; opacity: .8; }
+
+/* photo ↔ painted mode switch */
+#виды { position: absolute; top: 8px; right: 12px; z-index: 4; display: flex; }
+#виды button { border-radius: 0; margin-left: -1px; padding: 3px 12px; font-size: 12px; }
+#виды button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+#виды button:last-child { border-radius: 0 4px 4px 0; }
+#виды button.выбран { border-color: #eab54f; color: #eab54f; background: #2b2c33; z-index: 1; }
+
+/* the loupe: a floating square window painting what is under it */
+#лупа {
+  position: absolute; z-index: 6; background: #1f2024; border: 1px solid #45464e;
+  border-radius: 8px; box-shadow: 0 14px 44px #000b, 0 0 0 1px #0008; overflow: hidden;
+  cursor: move; user-select: none; touch-action: none;
+}
+#лупа-шапка { display: flex; gap: 6px; align-items: center; padding: 4px 6px;
+  background: #141519; border-bottom: 1px solid #2c2d33; }
+#лупа-размер { color: #eab54f; font-size: 11px; font-variant-numeric: tabular-nums; }
+#лупа-бейдж { display: inline-flex; align-items: center; gap: 6px; font-size: 11px;
+  color: #eab54f; white-space: nowrap; }
+#лупа.ошибка #лупа-бейдж { color: #f66; }
+#лупа-бейдж .спин { visibility: hidden; }
+#лупа.занято #лупа-бейдж .спин { visibility: visible; }
+.растекание { flex: 1; }
+#лупа-шапка button { padding: 0 8px; line-height: 18px; }
+#лупа-тело { position: relative; line-height: 0; }
+#лупа.занято #лупа-тело::after {
+  content: ''; position: absolute; right: 10px; bottom: 10px; width: 22px; height: 22px;
+  border-radius: 50%; border: 3px solid #eab54f33; border-top-color: #eab54f;
+  background: #0007; animation: крути .8s linear infinite;
+}
+.спин {
+  width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #eab54f33; border-top-color: #eab54f; flex: none;
+  animation: крути .8s linear infinite;
+}
+@keyframes крути { to { transform: rotate(360deg); } }
+
+#шов-оверлей {
+  position: absolute; inset: 0; background: #000c; display: flex;
+  align-items: center; justify-content: center; z-index: 5;
+}
+#шов-картинка { max-width: 96%; max-height: 96%; outline: 1px solid #444; }
+#шов-закрыть { position: absolute; top: 8px; right: 12px; font-size: 20px; }
+
+/* drop feedback: whole-window dashed frame, hard to miss */
+#бросок {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(20, 40, 16, 0.35); outline: 4px dashed #7fbf6f; outline-offset: -8px;
+}
+#бросок div {
+  background: #22301f; color: #bfe3b0; border: 1px solid #4c7040; border-radius: 8px;
+  padding: 14px 26px; font-size: 17px; box-shadow: 0 4px 24px #000a;
+}
+
+/* the last finished render stays here until the next one */
+#карточка {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: #1b1c20; border-top: 1px solid #2c2d33;
+}
+#карточка-мини { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; }
+#карточка-текст { flex: 1; min-width: 0; }
+#карточка-имя { font-size: 12px; }
+#карточка-детали { color: #9ab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.кнопка-ссылка {
+  background: #26272c; color: #d8d8dc; border: 1px solid #3a3b42; border-radius: 4px;
+  padding: 4px 10px; font: inherit; text-decoration: none; white-space: nowrap;
+}
+.кнопка-ссылка:hover { border-color: #6a6b76; }
+
+#панель { width: 360px; overflow-y: auto; background: #1b1c20; border-left: 1px solid #2c2d33; padding: 10px; }
+#панель .строка { display: flex; gap: 6px; }
+#путь { flex: 1; min-width: 0; }
+#файл { display: none; }
+input, select, button, summary {
+  background: #26272c; color: #d8d8dc; border: 1px solid #3a3b42; border-radius: 4px;
+  padding: 4px 7px; font: inherit;
+}
+button { cursor: pointer; }
+button:hover { border-color: #6a6b76; }
+button:disabled { opacity: .45; cursor: default; }
+button.главная { background: #35502f; border-color: #4c7040; font-weight: 600; }
+#работать { width: 100%; }
+.кнопки { display: flex; gap: 6px; margin: 10px 0 6px; }
+.кнопки button { flex: 1; }
+
+#слайдеры label.заголовок, поле .заголовок label { cursor: pointer; }
+поле { display: block; margin-bottom: 10px; }
+поле .заголовок { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+поле .значение { color: #eab54f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+поле .подсказка { color: #788; font-size: 11px; }
+поле input[type=range] { width: 100%; accent-color: #6a8f5f; }
+поле .этапы label { margin-right: 10px; }
+#тонкая-настройка { margin-top: 10px; border-top: 1px solid #2a2b30; padding-top: 6px; }
+#тонкая-настройка > summary { cursor: pointer; color: #8fa; text-transform: uppercase;
+  font-size: 12px; border: none; background: none; padding: 2px 0; }
+.шов-блок { margin-top: 8px; display: flex; flex-direction: column; gap: 6px;
+  border-top: 1px dashed #2a2b30; padding-top: 8px; }
+.сетка-чек { color: #aab; font-size: 12px; }
+
+/* presets: human name + one-line note + time; specs hide in the tooltip */
+#пресеты { display: flex; gap: 6px; margin: 10px 0; }
+#пресеты button { flex: 1; text-align: left; padding: 7px 8px; }
+#пресеты button.выбран { border-color: #eab54f; color: #eab54f; }
+#пресеты .нотка { font-size: 11px; color: #99a; margin-top: 2px; }
+#пресеты .время { font-size: 11px; color: #6a8f5f; margin-top: 2px; }
+
+/* thumbnails: clickable, keyboard-navigable, removable, name on hover */
+#список-источников { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.мини {
+  position: relative; width: 58px; height: 58px; border-radius: 5px; overflow: visible;
+  outline: 2px solid transparent; cursor: pointer;
+}
+.мини img { width: 58px; height: 58px; object-fit: cover; border-radius: 5px; display: block; }
+.мини:hover { outline-color: #6a6b76; }
+.мини:focus-visible { outline-color: #eab54f; }
+.мини.выбран { outline-color: #eab54f; }
+.мини .имя {
+  position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 4;
+  background: #101013e6; border: 1px solid #3a3b42; border-radius: 4px; padding: 2px 6px;
+  font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: none; pointer-events: none;
+}
+.мини:hover .имя, .мини:focus-visible .имя { display: block; }
+.мини .удалить {
+  position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; padding: 0;
+  border-radius: 50%; font-size: 11px; line-height: 14px; display: none; z-index: 3;
+  background: #3a2020; border-color: #7a4040; color: #faa;
+}
+.мини:hover .удалить, .мини:focus-within .удалить { display: block; }
+.мини.красится::after {
+  content: ''; position: absolute; inset: auto 5px 5px auto; width: 14px; height: 14px;
+  border-radius: 50%; border: 2px solid #eab54f33; border-top-color: #eab54f;
+  animation: крути .8s linear infinite; background: #0009;
+}
+
+#очередь-шапка { margin-top: 12px; font-size: 12px; color: #8fa; text-transform: uppercase; }
+#очередь .карточка {
+  border: 1px solid #2c2d33; border-radius: 6px; padding: 8px; margin-top: 8px; background: #202127;
+}
+#очередь .шапка { display: flex; align-items: center; gap: 8px; }
+#очередь .шапка img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; }
+#очередь .описание { flex: 1; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#очередь .статус { font-size: 11px; white-space: nowrap; }
+.статус.queued { color: #999; } .статус.running { color: #eab54f; }
+.статус.done { color: #6f6; } .статус.failed { color: #f66; } .статус.canceled { color: #a6a; }
+#очередь .полоса { height: 6px; background: #2a2b30; border-radius: 3px; margin: 6px 0; overflow: hidden; }
+#очередь .полоса i { display: block; height: 100%; background: #6a8f5f; transition: width .4s; }
+#очередь .результат { font-size: 11px; color: #9ab; word-break: break-all; }
+#очередь .команда { font: 10px/1.4 Consolas, monospace; color: #778; background: #14151a;
+  padding: 4px; border-radius: 3px; margin-top: 4px; word-break: break-all; cursor: copy; }
+#очередь .метрики span { margin-right: 8px; }
+.мелкий { font-size: 11px; }
