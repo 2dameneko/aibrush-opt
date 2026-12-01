@@ -57,7 +57,12 @@ def _в_общей(a):
         a = a.base
     if isinstance(a, memoryview):
         a = a.obj
-    return isinstance(a, mmap.mmap)
+    # Е-7: сверяем с настоящим классом mmap: sitecustomize-шим под Windows подменяет `mmap.mmap`
+    # обёрткой-функцией, `isinstance(…, mmap.mmap)` на ней бросает TypeError
+    return isinstance(a, _МАП)
+
+
+_МАП = mmap.mmap if isinstance(mmap.mmap, type) else type(mmap.mmap(-1, 1))
 
 
 def _в_общую(a):
