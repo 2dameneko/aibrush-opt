@@ -38,12 +38,28 @@ import threading
 
 import numpy as np
 
+try:                                   # GPU-ветка (KIST_GPU=1); без флага модуль молчит
+    import gpu as _gpu
+except ImportError:
+    _gpu = None
+
 ЗДЕСЬ = os.path.dirname(os.path.abspath(__file__))
 DLL = os.environ.get('KISTBOX_DLL', os.path.join(ЗДЕСЬ, 'kistbox', 'target', 'release', 'kistbox.dll'))
 
 Ф32 = os.environ.get('KIST_F32') == '1'
+ПРИБЛ = os.environ.get('KIST_ПРИБЛ') or ''   # П15: 'f32' | 'iir' — приближённое `_ровнять` (f32-поля, IIR-свёртка); снят — путь не тронут
+# П15: какие ядра реально брать при KIST_ПРИБЛ (пусто = все). Для локализации и для
+# приёмки «одно ядро за раз»: KIST_ПРИБЛ_МИНУС=разровнять,сплошь
+ПРИБЛ_МИНУС = {с.strip() for с in (os.environ.get('KIST_ПРИБЛ_МИНУС') or '').split(',')
+               if с.strip()}
+
+
+def _приближаем(имя):
+    return ПРИБЛ == 'f32' and имя not in ПРИБЛ_МИНУС
+
 ПРОВЕРКА = os.environ.get('NATIVE_ПРОВЕРКА') == '1'
 П = {}                       # константы движка, которые просят ядра (заполняет `поставить`)
+_БАЗИС32 = _ОБРАТНО32 = None # f32-матрицы K/S для П15-ядер (заполняет `поставить`)
 
 _все = [ctypes.c_size_t] * 3
 _тройной = [ctypes.c_void_p] * 3 + [ctypes.c_size_t] * 3
@@ -80,6 +96,33 @@ SPLAT_RUN = os.environ.get('KIST_SPLAT_RUN') == '1'
 б.blur121_f64.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                           ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t]
 б.blur121_f64.restype = None
+# П15: f32-варианты плотных ядер + рекурсивная гауссиана (`kistbox/src/approx.rs`, `gauss.rs`).
+# Пути за KIST_ПРИБЛ; старый dll без этих экспортов — просто None, путь по-старому.
+_вп, _sz, _f64, _f32 = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_double, ctypes.c_float)
+_РОВ_f32_ат = [_вп] * 3 + [_sz] * 2 + [_f64] * 3 + [_вп] * 5 + [_f64] * 6 + [_sz] + \
+    [_f64] * 3 + [_вп] * 2
+for _им in ('rovnyat_f32', 'rovnyat_iir_f32'):
+    _f = getattr(б, _им, None)
+    if _f is not None:
+        _f.argtypes = _РОВ_f32_ат
+        _f.restype = ctypes.c_int
+for _им, _ат, _рт in (
+        ('gauss_iir_f32', [_вп] * 3 + [_sz] * 2 + [_f32], None),
+        ('gauss_iir_ch_f32', [_вп] * 3 + [_sz] * 3 + [_f32], None),
+        ('gauss_scratch_len', [_sz, _sz, _f32], _sz),
+        ('gauss_kernel_f32', [_вп, _sz, _f32], None),
+        ('gauss_pad_len', [_f32], _sz),
+        ('razrownyat_f32', [_sz] * 2 + [_вп] * 8 + [_f64] + [ctypes.c_int32] * 2 +
+         [_f64] * 3 + [_вп] * 5, ctypes.c_int),
+        ('razrownyat_scratch_f32', [_sz] * 2, _sz),
+        ('vmeshat_f32', [_вп] * 4 + [_sz] * 2 + [_f64] + [_вп] * 2 + [_sz] + [_вп] * 2 +
+         [_f64] * 3, ctypes.c_int),
+        ('spolsh_f32', [_вп] * 6 + [_sz] + [_вп] * 5 + [_sz] * 4 + [_f64] * 2 + [_sz],
+         ctypes.c_int)):
+    _f = getattr(б, _им, None)
+    if _f is not None:
+        _f.argtypes = _ат
+        _f.restype = _рт
 б.clip_f64.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
                        ctypes.c_double, ctypes.c_double]
 б.clip_f64.restype = None
@@ -514,6 +557,36 @@ def _ровнять(V, цвет, W, доля, тау, рядом, ц_рядом,
     for а in (рядом, ц_рядом, трогает, след):
         if а is not None and а.dtype != np.float64:
             return родная(V, цвет, W, доля, тау, рядом, ц_рядом, трогает, след, краски)
+    if (ПРИБЛ in ('f32', 'iir') and 'ровнять' not in ПРИБЛ_МИНУС
+            and getattr(б, 'rovnyat_f32', None) is not None
+            and _БАЗИС32 is not None):
+        # П15: те же поля, но f32 (свёртка ×1,9), iir — плюс рекурсивная гауссиана вместо
+        # FIR-коробок (ещё ~×2 на свёртках); поле движка остаётся f64 (касты на входе/выходе).
+        р = _РОВ
+        Vf = np.ascontiguousarray(V, np.float32)
+        ц32 = np.ascontiguousarray(цвет, np.float32)
+        h, w = Vf.shape
+        v2 = np.empty((h, w), np.float32)
+        ушло = np.empty((h, w), np.float32)
+        ф32 = lambda а: None if а is None else np.ascontiguousarray(а, np.float32)  # noqa: E731
+        ряд, цр, тр, сл = ф32(рядом), ф32(ц_рядом), ф32(трогает), ф32(след)
+        у0 = lambda а: _у(а) if а is not None else None   # noqa: E731  # пустой указатель = слоя нет
+        f = б.rovnyat_iir_f32 if ПРИБЛ == 'iir' else б.rovnyat_f32
+        код = f(_у(Vf), _у(v2), _у(ц32), h, w, float(W), float(доля), float(тау),
+                у0(ряд), у0(цр), у0(тр), у0(сл), _у(ушло),
+                р['ровно'], р['ровно_щель'], р['мениск'][0], р['мениск'][1], р['мениск'][2],
+                р['ровно_тон'], р['полос'], р['пол'], р['потолок'], р['рассеяние'],
+                _у(_БАЗИС32), _у(_ОБРАТНО32))
+        цвет[...] = ц32
+        return (v2.astype(np.float64), ушло.astype(np.float64) if код else None)
+    if _gpu is not None and _gpu.доступен():      # G2: один владелец контекста, f32 на 5090
+        try:
+            v2, ушло, ц2 = _gpu.ровнять(np.ascontiguousarray(V), np.ascontiguousarray(цвет),
+                                        W, доля, тау, рядом, ц_рядом, трогает, след)
+            цвет[...] = ц2
+            return (v2, ушло)
+        except Exception:
+            pass                                   # любой сбой GPU — путь ядра/CPU ниже
     Vк = np.ascontiguousarray(V)
     цк = np.ascontiguousarray(цвет)
     h, w = Vк.shape
@@ -591,6 +664,23 @@ def _вмешать(V, вмешано, ц_нов, Cо, eps, родная):
     h, w = Vк.shape
     m = np.empty((h, w), np.float64)
     цв = np.empty((h, w, 3), np.float64)
+    if _приближаем('вмешать') and getattr(б, 'vmeshat_f32', None) is not None \
+            and _БАЗИС32 is not None:
+        # П15: то же ядро в f32 (×1,79 на реальных вызовах); цвет — K/S в самом ядре
+        # (f32-матрицы вместо колбэков numpy), поле движка остаётся f64.
+        # ВАЖНО: все f32-касты — в локалы: `_у()` отдаёт голый указатель, и временный
+        # массив умер бы до вызова ядра (указатель в освобождённую память).
+        в32 = np.ascontiguousarray(Vк, np.float32)
+        вн32 = np.ascontiguousarray(цнк, np.float32)
+        сo32 = np.ascontiguousarray(cок, np.float32)
+        вм32 = None if вмешано is None else np.ascontiguousarray(вмешано, np.float32)
+        м32 = np.empty((h, w), np.float32)
+        цв32 = np.empty((h, w, 3), np.float32)
+        б.vmeshat_f32(_у(в32), _у(вм32) if вм32 is not None else None, _у(вн32), _у(сo32),
+                      h, w, float(eps), _у(м32), _у(цв32), _РОВ['полос'],
+                      _у(_БАЗИС32), _у(_ОБРАТНО32),
+                      _РОВ['пол'], _РОВ['потолок'], _РОВ['рассеяние'])
+        return м32.astype(np.float64), цв32.astype(np.float64)
     б.vmeshat_f64(_у(Vк), _у(вмешано) if вмешано is not None else None, _у(цнк), _у(cок),
                   h, w, float(eps), _у(m), _у(цв), _РОВ['полос'], ВКС_ГЛ, ИКС_ГЛ)
     return m, цв
@@ -635,6 +725,34 @@ def _сплошь(xs, ys, веса, X, Y, D, ii, jj, родная):
     if нак <= 0:
         return родная(xs, ys, веса, X, Y, D, ii, jj)
     всего_наиб = nx + нак
+    if _приближаем('сплошь') and getattr(б, 'spolsh_f32', None) is not None:
+        # П15: тот же обход в f32 (×1,34); ответы приводятся обратно к f64 — вниз по
+        # движку поплывут dtype, если отдать f32 как есть (NEP 50). Касты — в локалы:
+        # указатель от временного массива повис бы над освобождённой памятью.
+        x32 = np.ascontiguousarray(xs, np.float32)
+        y32 = np.ascontiguousarray(ys, np.float32)
+        х32 = np.ascontiguousarray(X, np.float32)
+        у32 = np.ascontiguousarray(Y, np.float32)
+        д32 = np.ascontiguousarray(D, np.float32)
+        в32 = [np.ascontiguousarray(w, np.float32) for w in веса]
+        вх32 = (ctypes.c_void_p * len(в32))(*[w.ctypes.data for w in в32])
+        xo32 = np.zeros(всего_наиб, np.float32)
+        yo32 = np.zeros(всего_наиб, np.float32)
+        wo32 = [np.zeros(всего_наиб, np.float32) for _ in веса]
+        вых32 = (ctypes.c_void_p * len(wo32))(*[w.ctypes.data for w in wo32])
+        длина32 = ctypes.c_size_t(0)
+        к32 = б.spolsh_f32(_у(x32), _у(y32), вх32, _у(xo32), _у(yo32), вых32, len(в32),
+                           _у(х32), _у(у32), _у(д32), _у(ii), _у(jj),
+                           n0, nx, n_str, nm,
+                           float(_РОВ['сплошь0']), float(_РОВ['сплошь1']),
+                           всего_наиб, ctypes.byref(длина32))
+        стало32 = int(длина32.value)
+        if к32 < 0:
+            return родная(xs, ys, веса, X, Y, D, ii, jj)
+        if к32 == 0:
+            return xs, ys, веса
+        return (xo32[:стало32].astype(np.float64), yo32[:стало32].astype(np.float64),
+                [w[:стало32].astype(np.float64) for w in wo32])
     x_o = np.zeros(всего_наиб, np.float64)
     y_o = np.zeros(всего_наиб, np.float64)
     вх_w = (ctypes.c_void_p * len(веса))(*[w.ctypes.data for w in веса])
@@ -1346,6 +1464,31 @@ def _разровнять(hо, wо, схо, Cо, Aо, wо_подв, трогае
         return если()
     от_h, от_w, от_сх = (np.empty((h, w), np.float64) for _ in range(3))
     от_с = np.empty((h, w, 3), np.float64)
+    if _приближаем('разровнять') and getattr(б, 'razrownyat_f32', None) is not None:
+        # П15: те же коробки r=8 в f32 (×1,57). Пороговое сравнение цвета на изолинии
+        # может флипнуть (0.016 % пикселей по замерам) — приёмка глазами. Касты — в
+        # локалы: указатель от временного массива повис бы над освобождённой памятью.
+        ск32 = _буфер(int(б.razrownyat_scratch_f32(h, w)))
+        h32 = np.ascontiguousarray(hо, np.float32)
+        w32 = np.ascontiguousarray(wо, np.float32)
+        сh32 = np.ascontiguousarray(схо, np.float32)
+        a32 = np.ascontiguousarray(Aо, np.float32)
+        п32 = np.ascontiguousarray(wо_подв, np.float32)
+        т32 = np.ascontiguousarray(трогает, np.float32)
+        c32 = np.ascontiguousarray(Cо, np.float32)
+        в32 = None if вол is None else np.ascontiguousarray(вол, np.float32)
+        оh, оw, оs = (np.empty((h, w), np.float32) for _ in range(3))
+        оc = np.empty((h, w, 3), np.float32)
+        к32 = б.razrownyat_f32(h, w, _у(h32), _у(w32), _у(сh32), _у(a32), _у(п32), _у(т32),
+                               _у(c32), _у(в32) if в32 is not None else None,
+                               вол_ск, int(bool(мастихин)), int(bool(чистая)),
+                               float(укладка.Ч._РОВНЯЕТ[0]), float(укладка.Ч._РОВНЯЕТ[1]),
+                               float(укладка.Ч._БЕЗ_ЦВЕТА),
+                               _у(оh), _у(оw), _у(оs), _у(оc), _у(ск32))
+        if к32 == 0:
+            охват(разровнять=1)
+            return оh.astype(np.float64), оw.astype(np.float64), оs.astype(np.float64), \
+                оc.astype(np.float64)
     ск = _буфер(int(б.razrownyat_scratch(h, w)))
     к = б.razrownyat_f64(h, w, _у(hо), _у(wо), _у(схо), _у(Aо), _у(wо_подв), _у(трогает),
                          _у(Cо), _у(вол) if вол is not None else None, вол_ск,
@@ -1898,6 +2041,8 @@ def поставить(только=None):
         }
         модуль['ВКС_ГЛ'] = _цвет_cb('в', модуль['_РОВ'])
         модуль['ИКС_ГЛ'] = _цвет_cb('из', модуль['_РОВ'])
+        модуль['_БАЗИС32'] = np.ascontiguousarray(_кра.БАЗИС, np.float32)     # (полос, 3) — П15-ядра
+        модуль['_ОБРАТНО32'] = np.ascontiguousarray(_кра.ОБРАТНО, np.float32)  # (3, полос)
         _родные['_ровнять'] = укладка._ровнять
         _рр = укладка._ровнять
 
