@@ -4,6 +4,7 @@
     "FAST DRAFT mode: one whole sheet painted by paint_copy2.py with the brush copies pooled over K worker processes (--пул-кистей) and engine threads (--cores), workers spawned with shared memory (env KIST_SPAWN=1) and kept resident between stages.",
     "Accepted 02.12 after measurements (phase diary разработка/ХОД_СКОРОСТЬ2.md, points P3/P4/P8/P11): 152-158 s at 2800 px instead of 212 s for the 14-band cut.",
     "THIS IS A DIFFERENT LOOK, NOT A WORSE BAND SHEET. The draft reads as a live sketch stage: ground shows through, half-tones are grainy, SSIM to the source 0.5688 vs 0.6619 of the band canon. Bands re-paint the halo zone (a cross-faded double pass, x1.9-x3.0 strokes) which smooths for free; the pool does not.",
+    "KIST_ПРИБЛ=f32 (preset fast_draft_2800_f32) is an OPT-IN approximation: the default render path stays float64 and keeps the golden md5. Under f32 the sheet md5 changes (different last bit), the picture does not: the worst pixel is 1/255 and paired 1:1 crops show nothing.",
     "OWNER VERDICT (02.12, after side-by-side crop comparisons): single-sheet pool modes are DRAFT/PREVIEW ONLY - in a finished picture the looser brushwork reads as too coarse (pool SSIM 0.48-0.62 vs 0.66 of the band canon). Finished renders go through the band presets (oil-bands-2800); this recipe is for looking at a photo quickly.",
     "Grid order matters: with the default 'черед' (mixed) order each stroke dries alone and the sheet turns stippled; '--порядок полосы' paints band-wise like the band mode does (neighbour strokes stay wet together) and is what the preset uses. 'полосы' order only makes sense together with the pool.",
     "Flags are understood by paint_copy2.py only; the band pipeline (paint_bands.py) does not take --пул-кистей/--cores/--порядок and ignores them (the app only emits them for single-sheet runs).",
@@ -25,7 +26,8 @@
     "windows_2800_b085_p20_pool8_spawn_bandorder": "152-158 s (engine after the P6+P7 speed-ups; md5 stable between runs)",
     "windows_2800_b085_p20_pool8_spawn": "152-155 s with the default mixed order too, but the sheet comes out stippled",
     "windows_2800_b085_p20_bands14_x_g160": "212 s · SSIM 0.6619 · |avg delta| 12.74 (the finished canon, different look)",
-    "thin_presets_note": "on the thin presets (b057/b040) the pool LOSES to bands on both axes (177.5 s vs 134.1 s; 248.4 s vs 150.0 s): the draft niche is the b085 mass style only"
+    "thin_presets_note": "on the thin presets (b057/b040) the pool LOSES to bands on both axes (177.5 s vs 134.1 s; 248.4 s vs 150.0 s): the draft niche is the b085 mass style only",
+    "windows_2800_b085_p20_pool8_spawn_bandorder_f32": "draft with KIST_ПРИБЛ=f32: four heaviest dense stages in float32 (leveling/mixing/un-leveling/spread-through), ~3 % of the sheet; worst pixel 1/255 vs the f64 sheet, 0 pixels above 2/255, deterministic between repeats"
   },
   "quality_pareto": {
     "draft_b085_pool8_bandorder": "≈155 s · SSIM 0.5688 · |avg delta| 14.75",
@@ -34,7 +36,6 @@
     "note": "no point with SSIM >= bands and wall < 212 s exists yet; the draft ceiling is ≈0.62, SSIM 0.66 needs density ≈2.9-3.0 ≈ 240-260 s"
   },
   "пресеты_2800": {
-    "_комментарий": "Preset keys and values stay Russian - they are CLI values; prose is English. полосы=1 routes the app to paint_copy2 (the pool flags are unknown to paint_bands). The engine pool/spawn knobs are off in every other preset: their sheets stay bit-identical.",
     "fast_draft_2800": {
       "кисть": 0.85,
       "плотность": 2.0,
@@ -47,6 +48,20 @@
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
       "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, ~150 s at 2800 px — looser than the band presets, not the finished look"
+    },
+    "fast_draft_2800_f32": {
+      "кисть": 0.85,
+      "плотность": 2.0,
+      "полосы": 1,
+      "порядок": "полосы",
+      "пул": 8,
+      "cores": 8,
+      "spawn": true,
+      "приближение": "f32",
+      "время_с": 150.0,
+      "ssim_к_источнику": 0.5688,
+      "память_гб": 6.8,
+      "смысл": "DRAFT/PREVIEW: same draft, dense stages in float32 — another ~3 % faster; worst pixel differs by 1/255 (invisible in 1:1 crops), not the bit-exact path"
     }
   }
 }
