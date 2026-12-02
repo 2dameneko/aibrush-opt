@@ -79,9 +79,12 @@ un-leveling, spread-through). Measured on real captured calls: ×1.34–1.79 per
 Whole-sheet effect depends on how much of the wall those stages own: with only `leveling`
 converted it was ×1.03, with all four ×1.077 on a 1400 px single sheet (65.4 → 60.7 s) and
 **×1.086 on the finished 14-band 2800 px render (207.6 → 191.2 s)**. Against the golden
-sheet the worst pixel differs by 1/255 (0 pixels above 2/255), SSIM to the source is
-identical to four decimals (0.6604 both paths) and repeats stay deterministic; the owner
-looked at paired 1:1 crops and saw no difference, so the path is accepted for drafts,
+sheet the picture is the same: SSIM to the source is identical to four decimals (0.6604 on
+both paths, avg |delta| 12.92 on both), repeats stay deterministic. Pixel-wise, 700/1400 px
+sheets move by at most 1/255 (0 pixels above 2/255); the big 2800 px band sheet differs in
+3931 of 5 874 400 pixels, 22 of them by more than 1/255 and **4 isolated pixels by more than
+5/255 (max 22/255)** — single-pixel dots at stroke edges where rounding flips a clip. The
+owner looked at paired 1:1 crops and saw no difference, so the path is accepted for drafts,
 previews and a dedicated `fast_finish_2800_f32` preset. It is still not the default: the
 golden md5s belong to float64.
 

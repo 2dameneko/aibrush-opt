@@ -66,9 +66,10 @@ show it is a sketch, not a finish, no matter how nice its SSIM reads.
 
 Two opt-in flags change pixels on purpose and are accepted by eye (paired 1:1 crops):
 `KIST_ПРИБЛ=f32` runs the four heaviest dense stages in float32 — **×1.08** on both the
-finished 14-band render (207.6 → 191.2 s at 2800 px) and a single sheet, worst pixel 1/255
-and identical SSIM to the source; `KIST_GPU=1` offloads one stage to an NVIDIA card (needs a
-real x16 link; see [OPTIMIZATION.md](OPTIMIZATION.md) for why the rest stayed on the CPU).
+finished 14-band render (207.6 → 191.2 s at 2800 px) and a single sheet, identical SSIM to
+the source and, at worst, a handful of single-pixel dots (22 px above 1/255 out of 5.9 M on
+the big sheet); `KIST_GPU=1` offloads one stage to an NVIDIA card (needs a real x16 link;
+see [OPTIMIZATION.md](OPTIMIZATION.md) for why the rest stayed on the CPU).
 
 Golden sheets that `pytest app -m slow` keeps honest: 700 px `5d5a6e4d…`, 1400 px `adbc5ff8…`
 (both also reproducible from the command line below). Details and reproduction: [OPTIMIZATION.md](OPTIMIZATION.md).

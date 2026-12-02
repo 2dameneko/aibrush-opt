@@ -120,8 +120,10 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   is bit-exact; `f32` is the only card that changes pixels.
 * **`fast_finish_2800_f32`** is the finished band look with the same lever: the 14-band
   pass in float32, 191 s instead of 208 s at 2800 px, SSIM to the source identical to four
-  decimals (0.6604) and the worst pixel 1/255 — accepted after a crop check, but its md5 is
-  not the golden band md5, so the classic cards keep the exact path.
+  decimals (0.6604) — 3931 of 5.9 M pixels move at all, 22 of them by more than 1/255 and
+  4 isolated single-pixel dots by more than 5/255 (max 22/255, at stroke edges). Accepted
+  after a crop check, but its md5 is not the golden band md5, so the classic cards keep the
+  exact path.
 * The time estimate next to *Sheet size* and on the preset cards uses the measured card of
   the same mode (bands vs single-sheet) and of the same levers, so `f32` cards show their
   own measured seconds; a lever the base card was not measured with is discounted by the
