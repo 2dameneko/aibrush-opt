@@ -123,6 +123,14 @@ Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресет
 
 Golden sheets (bit-exact acceptance, used by `pytest app -m slow`):
 700 px `5d5a6e4d16b55d4b3a2819963286b4ba`, 1400 px `adbc5ff8f456f4cbea25d664efd84446`.
+Two more slow goldens pin the speed levers: under `KIST_ПРИБЛ=f32` the sheet is
+`f2c1c91033db3e550a4e30e76c1ce5f7` (its own stable hash) while `copy.jsonl` stays the
+*golden* journal byte-for-byte — f32 moves pixel values, never a decision (stroke order,
+positions and tone recorded in the journal are unchanged; on the band path all 14
+per-band journals, 62 MB, hash the same under f32 and f64). So the journal-based editor
+features and every journal gate keep working with the approximation on, and only
+`copy.png`/`copy_flat.png` need their own hashes. `--поставщик=вектор` must reproduce the
+700 px golden sheet.
 
 ## Reproducing
 

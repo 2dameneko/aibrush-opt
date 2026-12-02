@@ -105,11 +105,15 @@ preview cache key, so a tile painted under them never masquerades as a classic o
 * **Approximate kernels** (`Приближённые ядра`, `нет`/`f32`) → env `KIST_ПРИБЛ=f32` on the
   job (`схема.окружение_джоба` → `config.окружение_рендера`); no command-line flag. The four
   heaviest dense stages (level / mix / un-level / spread-through) compute in float32:
-  measured −7.2 % wall on a 1400 px single sheet, the worst pixel moves by 1/255 (invisible
-  in 1:1 crops) and repeats stay deterministic. **Not the bit-exact path: the reference
-  md5s belong to the f64 default, under f32 `copy.png` hashes differently** (1400 px gold
-  `adbc5ff8…` vs f32 `528b2256…`). Use for drafts and previews; the golden band presets
-  keep `нет` and their job environment stays byte-for-byte the old one.
+  measured −7.9 % on the finished 14-band render and −7.2 % on a 1400 px single sheet, the
+  picture moves in the last bit only (worst pixel 1/255; on the big sheet 22 px above
+  1/255 and 4 single-pixel dots above 5/255) and repeats stay deterministic. **Not the
+  bit-exact path: the reference md5s belong to the f64 default, under f32 `copy.png` hashes
+  differently** (1400 px gold `adbc5ff8…` vs f32 `528b2256…`). What does *not* change is the
+  stroke journal: `copy.jsonl` (and every band journal) stays byte-identical under f32 — the
+  flag moves pixel values, never a painting decision — so undo/repair features and the
+  journal gates are unaffected. Use it for drafts and previews; the golden band presets keep
+  `нет` and their job environment stays byte-for-byte the old one.
 * **Stroke supplier** (`Поставщик мазков`, `лист`/`вектор`) → the CLI argument
   `--поставщик вектор` of `paint_copy2.py` (an argument, not an env variable). The stroke
   plan of stages 2–4 is built in batches: **the sheet and the run journal stay
