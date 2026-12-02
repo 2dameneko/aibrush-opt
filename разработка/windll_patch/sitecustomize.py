@@ -7,6 +7,7 @@ Unix), ни самого keyword-аргумента `flags`, а движок п�
 """
 import mmap
 import os
+import sys
 import warnings
 
 if not hasattr(mmap, 'MAP_SHARED'):
@@ -42,3 +43,14 @@ def _warn(message, category=UserWarning, stacklevel=1, source=None, **kw):
 if not hasattr(warnings.warn, '_win_shim'):
     _warn._win_shim = True
     warnings.warn = _warn
+
+# П7: на Windows `multiprocessing.connection.wait` зовёт `sys.getwindowsversion()` для каждой готовой
+# трубы при каждом ожидании (в 3.10 это ещё и незакешированный запрос к ОС: ~26 мкс/вызов). Версия Windows
+# за жизнь процесса не меняется, а на очереди мазков spawn-процессов это десятки тысяч вызовов: лист 1400 px
+# терял ~4 с (профиль П6: 83 268 вызова, 4.27 с). Версию кешируем на весь процесс.
+if os.name == 'nt':
+    try:
+        _winver = sys.getwindowsversion()
+        sys.getwindowsversion = lambda *а, **к: _winver
+    except Exception:                                   # noqa: BLE001 — не получилось: как было
+        pass

@@ -63,8 +63,10 @@ class Брусок:
 
     def __setattr__(self, имя, значение):
         """Опечатка в поле — словами, а не тихая новая переменная (тот же приём, что `Кисть.__setattr__`)."""
-        if имя not in _ПОЛЯ and not имя.startswith('_'):
-            raise AttributeError(f'брусок: нет поля {имя!r}, есть {", ".join(sorted(_ПОЛЯ))}')
+        if not имя.startswith('_'):
+            if имя not in _ПОЛЯ:
+                raise AttributeError(f'брусок: нет поля {имя!r}, есть {", ".join(sorted(_ПОЛЯ))}')
+            self.__dict__['_поколение'] = self.__dict__.get('_поколение', 0) + 1     # П7: журнал по нему пропускает asdict
         object.__setattr__(self, имя, значение)
 
     def __post_init__(self):
