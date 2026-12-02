@@ -13,7 +13,8 @@
     "The other speed-ups of the phase (stroke supplier, memoization, BLAS shims) are engine defaults now - no flags needed, every mode got faster.",
     "Command (Windows, run from разработка; PYTHONPATH = the engine + the windll_patch shim):",
     "$env:PYTHONPATH=\"$PWD\\..\\движок;$PWD\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы",
-    "Поставщик мазков (--поставщик=вектор, R1): план мазков этапов 2-4 строится пачками. Побитово тот же лист и тот же журнал (проверено на рецептах 700/1400/2800, включая тонкий b040 с --порядок полосы); ~3 % времени на тонких стилях с пулом. Не среда, а аргумент CLI."
+    "Поставщик мазков (--поставщик=вектор, R1): план мазков этапов 2-4 строится пачками. Побитово тот же лист и тот же журнал (проверено на рецептах 700/1400/2800, включая тонкий b040 с --порядок полосы); ~3 % времени на тонких стилях с пулом. Не среда, а аргумент CLI.",
+    "Times in the cards are measured WITH the batched stroke supplier on (it is bit-identical, so the sheet md5 did not move: draft f64 abb99c04…, f32 88f328be…, each stable across repeats)."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_copy2.py single sheet + --пул-кистей 8 + --cores 8 + --порядок полосы + KIST_SPAWN=1",
@@ -28,7 +29,8 @@
     "windows_2800_b085_p20_pool8_spawn": "152-155 s with the default mixed order too, but the sheet comes out stippled",
     "windows_2800_b085_p20_bands14_x_g160": "212 s · SSIM 0.6619 · |avg delta| 12.74 (the finished canon, different look)",
     "thin_presets_note": "on the thin presets (b057/b040) the pool LOSES to bands on both axes (177.5 s vs 134.1 s; 248.4 s vs 150.0 s): the draft niche is the b085 mass style only",
-    "windows_2800_b085_p20_pool8_spawn_bandorder_f32": "draft with KIST_ПРИБЛ=f32: four heaviest dense stages in float32 (leveling/mixing/un-leveling/spread-through), ~3 % of the sheet; worst pixel 1/255 vs the f64 sheet, 0 pixels above 2/255, deterministic between repeats"
+    "windows_2800_b085_p20_pool8_spawn_bandorder_f32": "draft with KIST_ПРИБЛ=f32: four heaviest dense stages in float32 (leveling/mixing/un-leveling/spread-through), ~3 % of the sheet; worst pixel 1/255 vs the f64 sheet, 0 pixels above 2/255, deterministic between repeats",
+    "windows_2800_b085_p20_pool8_spawn_bandorder_supplier_f64_f32": "paired repeats 03.12 (--поставщик=вектор, KIST_SPAWN=1, seed 5): f64 146.0/161.4 s (min 146.0, md5 abb99c04, stable) vs f32 142.1/139.6 s (min 139.6, md5 88f328be, stable) = -2.7 … -4.4 %; the 161.4 repeat ran next to another stand, so the min pair is the honest one"
   },
   "quality_pareto": {
     "draft_b085_pool8_bandorder": "≈155 s · SSIM 0.5688 · |avg delta| 14.75",
@@ -45,10 +47,10 @@
       "пул": 8,
       "cores": 8,
       "spawn": true,
-      "время_с": 155.0,
+      "время_с": 146.0,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
-      "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, ~150 s at 2800 px — looser than the band presets, not the finished look",
+      "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, 146 s at 2800 px measured 03.12 (the batched stroke supplier is on) — looser than the band presets, not the finish",
       "поставщик": "вектор"
     },
     "fast_draft_2800_f32": {
@@ -60,10 +62,10 @@
       "cores": 8,
       "spawn": true,
       "приближение": "f32",
-      "время_с": 150.0,
+      "время_с": 140.0,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
-      "смысл": "DRAFT/PREVIEW: same draft, dense stages in float32 — another ~3 % faster; worst pixel differs by 1/255 (invisible in 1:1 crops), not the bit-exact path",
+      "смысл": "DRAFT/PREVIEW: the same draft with the dense stages in float32, 140 s vs 146 s at 2800 px measured 03.12; the worst pixel moves by 1/255 (invisible in 1:1 crops), so this is a different md5, not the bit-exact path",
       "поставщик": "вектор"
     }
   }
