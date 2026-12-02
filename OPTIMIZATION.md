@@ -7,9 +7,16 @@ of this effort are kept locally; this file is the public digest.
 
 Every change to the engine or the pipeline is accepted only when:
 
-1. the painted sheet is **bit-exact** — same md5 as the reference render, and
+1. the **default path is bit-exact** — same md5 as the reference render. This is a
+   mechanical regression gate, not an aesthetic demand; and
 2. it actually wins on wall-clock time in an A/B run of HEAD vs the working tree
    (`разработка/ab_tail.py` rebuilds the Rust kernel per version and compares full sheets).
+
+Changes that are allowed to change pixels (approximations, draft modes) are accepted by
+**eye**: paired 1:1 crops of the same region, old vs new, side by side, plus SSIM/|Δ|
+against the reference sheet. A metric alone never closes an acceptance; averages hide the
+one pixel that is visible. Wall time is only ever measured by alternating the two builds
+(single runs drift ~10 % on this machine).
 
 No micro-benchmarks as evidence. A change that doesn't win on the whole sheet is reverted.
 
@@ -27,7 +34,12 @@ Traps that cost the most time (all documented by failing bit-exact checks, not t
 * BLAS `ddot` order is reproduced by calling NumPy's *own* OpenBLAS (`scipy_cblas_ddot64_`)
   through ctypes from the Rust side, so matmul results match bit-for-bit;
 * `np.add.reduceat` is "first element, then pairwise" — a plain loop differs;
-* the scipy EDT in `_кромка` is not portable and stays in Python.
+* the scipy EDT in `_кромка` is not portable and stays in Python;
+* a ctypes pointer taken from a **temporary** NumPy array (`ptr(np.ascontiguousarray(a,
+  np.float32))` inline in the argument list) points at memory that is already freed when
+  the kernel runs — hoist casts into locals;
+* after editing Rust, rebuild `target/release`. A stale dll makes a feature flag silently
+  degrade to the old path, and "identical md5" then means the new code never ran.
 
 ## Band rendering
 
@@ -35,12 +47,59 @@ A sheet can be cut into N parallel bands with a `halo` overlap and painted by se
 processes. The halo must exceed the brush reach (`--кисть` multiplies absolute pixels),
 otherwise fine detail is wiped near every seam; `разработка/гейты.py` checks seam quality.
 
+## Process-level speedups
+
+Everything behind a flag; the default path stays bit-identical to the numbers below.
+
+* **spawn workers** sharing the sheet through shared memory (Windows spawn, not fork);
+* **brush pool** — workers keep warmed-up brushes (`--пул-кистей K`);
+* **stroke supplier** vectorised (×4 on its own time);
+* **memoised** flow grid and shims;
+* **band stroke order** (`--порядок полосы`) — strokes are emitted in band order, which
+  is what made single-sheet drafts usable;
+* **windowed stroke tail** (`KIST_SPLAT_RUN=1`) — the tail stages run over the returned
+  splat rect instead of the whole frame; bit-identical sheets and journals.
+
+| render | before | after | note |
+|---|---|---|---|
+| 2800 px, 14 bands (finish) | 218 s | **212 s** | bit-identical sheet |
+| 1400 px, single sheet, draft | 122 s | **34–36 s** | ×3.4, seam-free single sheet |
+| 2800 px, single sheet, draft | 218 s | **~152 s** | draft: sketch-level SSIM, not finish |
+
+Draft modes are labelled DRAFT/PREVIEW in the app. The finish path stays banded: paired
+crops showed single-sheet drafts are visibly coarser, however good their SSIM looks.
+
+## Approximations (`KIST_ПРИБЛ`)
+
+`KIST_ПРИБЛ=f32` runs the four heaviest dense stages in float32 (leveling, mixing,
+un-leveling, spread-through). Measured on real captured calls: ×1.34–1.79 per kernel,
+**×1.03 on the whole sheet**, and against the golden sheet the worst pixel differs by
+1/255 (0 pixels above 2/255) — invisible in crops, and deterministic between repeats.
+
+`KIST_ПРИБЛ=iir` additionally replaces the FIR box blur with a recursive (van Vliet)
+Gaussian. The kernel is correct (σ exact, unit mass) and wins ×1.35–1.41 on single boxes,
+but the dominant stage is a 24-channel fused K/S box where recursion does not help, so it
+adds ~1 % and is measurable in crops (max 40/255). Built, flagged, not enabled.
+`тон_борозды` is deliberately not converted (×0.94 — it is bound by transcendentals, not
+by the float type).
+
+## GPU
+
+Measured, then left behind `KIST_GPU=0` (default). Per-call results on an RTX 5090 with a
+real x16 link: pinned PCIe 22.8/26.5 GB/s, splat ×35.7 resident, box convolutions
+×407–812, kernel launch 3.1 µs — the kernels themselves are a clear go. The whole sheet
+was not: the dense stages are 100 k small calls per sheet, so per-call latency over WDDM
+eats the win (one stage offloaded = ×1.05 wall), and the architecture has to be a single
+CUDA-context owner process (14 band processes with 14 contexts serialise in the driver).
+On this board the lower slots negotiate **x1**, so both 3090s and the 4090 capped at
+1.5 GB/s and the verdict was NO-GO until the link is fixed.
+
 ## Numbers (median, this machine)
 
 | render | vanilla Python | after ports |
 |---|---|---|
 | 1400 px, one process | 137 s | **63.5 s** (×2.16) |
-| 2800 px, 14 bands | 328 s | **218 s** |
+| 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) |
 
 Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресеты_2800`):
 
@@ -61,6 +120,10 @@ python verify_native.py      # every Rust kernel bit-exact vs NumPy
 python гейты.py              # acceptance gates, includes a full sheet
 cargo build --release        # rebuild the kernel inside kistbox/ first if you edit Rust
 ```
+
+Timing discipline: give a probe a timeout of ~3× its expected runtime (700 px ≈ 20 s,
+1400 px ≈ 65 s, 2800 bands ≈ 215 s) and treat a run that takes 2× its baseline as a bug
+report, not noise.
 
 Versions matter: golden renders were taken with numpy 2.2.6 (its OpenBLAS reduction
 order is part of the result). Do not upgrade numpy/scipy/pillow in the render interpreter.

@@ -54,6 +54,20 @@ it lost an A/B race on wall-clock time otherwise — so the speed-up is free, no
 | 2800 px, 14 parallel bands | 328 s | **218 s** |
 | 2800 px vs one-process Python | ~9 min | **218 s** — ×2.5 |
 
+### Faster again, still the same pixels
+
+A second round took the process layer, not the arithmetic: spawn workers sharing the
+sheet, a pool of warmed-up brushes, a vectorised stroke supplier, memoised flow grids and
+a windowed stroke tail. The finish path got **218 → 212 s** with a bit-identical sheet, and
+a new **draft mode** (one seam-free sheet, no band cut) got 1400 px from 122 s to
+**34–36 s** and 2800 px to ~152 s. Draft is labelled DRAFT/PREVIEW in the app: paired crops
+show it is a sketch, not a finish, no matter how nice its SSIM reads.
+
+Two opt-in flags change pixels on purpose and are accepted by eye (paired 1:1 crops):
+`KIST_ПРИБЛ=f32` runs the four heaviest dense stages in float32 — ×1.03 on the whole
+sheet, worst pixel 1/255; `KIST_GPU=1` offloads one stage to an NVIDIA card (needs a real
+x16 link; see [OPTIMIZATION.md](OPTIMIZATION.md) for why the rest stayed on the CPU).
+
 Golden sheets that `pytest app -m slow` keeps honest: 700 px `5d5a6e4d…`, 1400 px `adbc5ff8…`
 (both also reproducible from the command line below). Details and reproduction: [OPTIMIZATION.md](OPTIMIZATION.md).
 
