@@ -12,7 +12,8 @@
     "MEMORY: the pool keeps up to ~6.8 GB of resident workers at 2800 px (8 workers, each holding brush and canvas copies; residency across stages costs about +2 GB). Fine on a 64 GB machine; lower --пул-кистей or turn spawn off on smaller ones.",
     "The other speed-ups of the phase (stroke supplier, memoization, BLAS shims) are engine defaults now - no flags needed, every mode got faster.",
     "Command (Windows, run from разработка; PYTHONPATH = the engine + the windll_patch shim):",
-    "$env:PYTHONPATH=\"$PWD\\..\\движок;$PWD\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы"
+    "$env:PYTHONPATH=\"$PWD\\..\\движок;$PWD\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы",
+    "Поставщик мазков (--поставщик=вектор, R1): план мазков этапов 2-4 строится пачками. Побитово тот же лист и тот же журнал (проверено на рецептах 700/1400/2800, включая тонкий b040 с --порядок полосы); ~3 % времени на тонких стилях с пулом. Не среда, а аргумент CLI."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_copy2.py single sheet + --пул-кистей 8 + --cores 8 + --порядок полосы + KIST_SPAWN=1",
@@ -47,7 +48,8 @@
       "время_с": 155.0,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
-      "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, ~150 s at 2800 px — looser than the band presets, not the finished look"
+      "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, ~150 s at 2800 px — looser than the band presets, not the finished look",
+      "поставщик": "вектор"
     },
     "fast_draft_2800_f32": {
       "кисть": 0.85,
@@ -61,7 +63,8 @@
       "время_с": 150.0,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
-      "смысл": "DRAFT/PREVIEW: same draft, dense stages in float32 — another ~3 % faster; worst pixel differs by 1/255 (invisible in 1:1 crops), not the bit-exact path"
+      "смысл": "DRAFT/PREVIEW: same draft, dense stages in float32 — another ~3 % faster; worst pixel differs by 1/255 (invisible in 1:1 crops), not the bit-exact path",
+      "поставщик": "вектор"
     }
   }
 }
