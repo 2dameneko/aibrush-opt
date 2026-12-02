@@ -34,6 +34,10 @@ pub extern "C" fn stroke_splat_scratch(bw: usize, bh: usize, k: usize) -> usize 
 }
 
 /// `_брызги_разом` окном по рамке следа, веса — k указателями (см. шапку модуля).
+/// `rect` — необязательный (может быть null) выход i64[4]: (x0, y0, x1, y1) окна в пикселях
+/// кадра мазка (x1, y1 — исключая, как срез); при пустом следе / отказе (k>16) — (-1,−1,−1,−1).
+/// Рамка окна — фундамент этапа 3: `stroke_tail`/`stroke_run` сможет вложить сплот в свой
+/// кадр, не повторяя проход по отсчётам.
 #[no_mangle]
 pub unsafe extern "C" fn stroke_splat_run_f64(
     xs: *const f64,
@@ -45,11 +49,16 @@ pub unsafe extern "C" fn stroke_splat_run_f64(
     k: usize,
     out: *mut f64, // k полей (bh, bw), предобнулённых
     sc: *mut f64,  // скреч
+    rect: *mut i64, // окно (см. выше) или null
 ) -> usize {
     let fw = 2 * bw;
     let fh = 2 * bh;
     let fwi = fw as f64;
     let fhi = fh as f64;
+    let окно_пусто: [i64; 4] = [-1, -1, -1, -1];
+    if !rect.is_null() {
+        std::ptr::copy_nonoverlapping(окно_пусто.as_ptr(), rect, 4);
+    }
     if k > 16 {
         // регистровый буфер весов на отсчёт — 16 полей; движок приносит 5–12, но пусть будет страж:
         // звОнящий обязан воспринять `usize::MAX` как «не годны» и позвать родный путь.
@@ -137,6 +146,11 @@ pub unsafe extern "C" fn stroke_splat_run_f64(
     // ── склейка 2×2 (порядок пар — как `сложить_2x2`) только по окну выхода.
     let (в0, в1) = ((окy0.max(0) as usize) / 2, (окy1.min(fh as i64 - 1) as usize) / 2);
     let (х0, х1) = ((окс0.max(0) as usize) / 2, (окс1.min(fw as i64 - 1) as usize) / 2);
+    if !rect.is_null() {
+        // окно выхода в пикселях кадра мазка, (x1, y1) — правая/нижняя ГРАНИЦА ИСКЛЮЧИТЕЛЬНО
+        let рамка = [х0 as i64, в0 as i64, (х1 + 1) as i64, (в1 + 1) as i64];
+        std::ptr::copy_nonoverlapping(рамка.as_ptr(), rect, 4);
+    }
     let размер = bw * bh;
     for y in в0..=в1 {
         let с00 = (2 * y) as isize;

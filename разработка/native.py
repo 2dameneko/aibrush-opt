@@ -12,7 +12,7 @@
 |---|---|---|
 | `укладка._коробка` | `box_one_*` | среднее по квадрату (2r+1)² накопленными суммами |
 | `укладка._коробка_цвет` | `box_channels_*` | то же для поля (каналы, H, W) |
-| `укладка._брызги_разом` | `splat9_f64` | раскладка отсчётов ядром 3×3 на сетку вдвое мельче, для K полей |
+| `укладка._брызги_разом` | `splat9_f64` | раскладка отсчётов ядром 3×3 на сетку вдвое мельче, для K полей; при `KIST_SPLAT_RUN=1` — `stroke_splat_run_f64` (то же окном по рамке следа, побитово равно, ×1.5–2) |
 | `укладка._размыть` | `blur121_f64` | [1 2 1]/4 по обеим осям, `раз` проходов |
 | `краска.в_кс` | `clip_f64` + `ks_in_f64` | пигментное состояние (Кубелка–Мунк), вперёд |
 | `краска.из_кс` | `ks_mid_f64` + `clip_f64` | то же, обратно |
@@ -66,6 +66,17 @@ for _им in ('box_channels_f32', 'box_channels_f64', 'box_channels2_f32', 'box_
                          ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
                          ctypes.c_void_p]
 б.splat9_f64.restype = ctypes.c_size_t
+# П10: тот же шаг сплота окном по рамке следа (`kistbox/src/stroke_run.rs`); путь за
+# KIST_SPLAT_RUN=1 — по-умолчанию старый `splat9_f64`, золотые листы не двигаются.
+SPLAT_RUN = os.environ.get('KIST_SPLAT_RUN') == '1'
+б.stroke_splat_scratch.argtypes = [ctypes.c_size_t] * 3
+б.stroke_splat_scratch.restype = ctypes.c_size_t
+б.stroke_splat_run_f64.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                   ctypes.c_size_t, ctypes.c_size_t, ctypes.c_void_p,
+                                   ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p,
+                                   ctypes.c_void_p]
+б.stroke_splat_run_f64.restype = ctypes.c_size_t
+СПЛОТ_ОКНО = None      # последняя рамка окна, i64[4] (x0, y0, x1, y1) px кадра мазка; фундамент этапа 3
 б.blur121_f64.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                           ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t]
 б.blur121_f64.restype = None
@@ -349,6 +360,10 @@ def _коробка_цвет(a, r, родная):
 
 def _брызги_разом(xs, ys, bw, bh, веса, сдвиги, родная):
     """Только f64: движок приносит сюда float64 всегда (проверено `probe_splat.py`)."""
+    if SPLAT_RUN:
+        наш = _брызги_окном(xs, ys, bw, bh, веса)
+        if наш is not None:
+            return наш
     if (xs.dtype != np.float64 or ys.dtype != np.float64 or xs.ndim != 1
             or any(w.dtype != np.float64 for w in веса) or len(веса) < 2):
         return родная(xs, ys, bw, bh, веса, сдвиги)
@@ -360,6 +375,46 @@ def _брызги_разом(xs, ys, bw, bh, веса, сдвиги, родна�
     с = _буфер(int(б.splat_scratch_len(bw, bh, k)), np.float64)
     б.splat9_f64(_у(xs), _у(ys), n, bw, bh, _у(wn), k, _у(out), _у(с))
     return [np.ascontiguousarray(out[i]) for i in range(k)]
+
+
+def _брызги_окном(xs, ys, bw, bh, веса):
+    """П10: `_брызги_разом` окном по рамке следа (`stroke_splat_run_f64`, kistbox stroke_run.rs).
+
+    Побитово == `splat9_f64` (сверено на 3648 полях реальных вызовов и полных листах,
+    `out/_p10_stroke_run/П10_аналитика_stroke_run.md`): годность по полной сетке, тот порядок
+    сложений, вне окна поля — нули (предобнулённый `out`, нули memset'а == нули склейки).
+    Снимает ~половину dense-сетки шага (замер: 9.8→5.7 ГБ на лист 1400) и `np.stack` весов.
+    None — не годно (любой повод: dtype/разрывность/k>16/страж ядра/сбой), зовётся старый путь."""
+    try:
+        n, k = len(xs), len(веса)
+        if (k < 2 or k > 16 or bw < 2 or xs.dtype != np.float64 or ys.dtype != np.float64
+                or xs.ndim != 1 or len(ys) != n):
+            return None
+        xs = np.ascontiguousarray(xs)
+        ys = np.ascontiguousarray(ys)
+        if n == 0:
+            out = np.zeros((k, bh, bw), np.float64)
+            return [out[i] for i in range(k)]
+        вк = []
+        for i, w in enumerate(веса):
+            if w.dtype != np.float64:
+                return None
+            if not w.flags.c_contiguous:
+                w = np.ascontiguousarray(w)     # копия: движок приносит contiguous, это редкий путь
+            вк.append(w)
+        с = _буфер(int(б.stroke_splat_scratch(bw, bh, k)), np.float64, 'сплот-скреч')
+        уу = _буфер(32, np.uintp, 'сплот-указатели')
+        рм = _буфер(4, np.int64, 'сплот-рамка')
+        for i, w in enumerate(вк):
+            уу[i] = w.ctypes.data
+        out = np.zeros((k, bh, bw), np.float64)
+        н = б.stroke_splat_run_f64(_у(xs), _у(ys), n, bw, bh, _у(уу), k, _у(out), _у(с), _у(рм))
+        if н == (1 << 64) - 1:                   # страж ядра: k > 16 — старый путь
+            return None
+        globals()['СПЛОТ_ОКНО'] = рм[:4].copy()  # рамка окна — этапу 3 (`stroke_tail` вложение)
+        return [out[i] for i in range(k)]
+    except Exception:                            # любой сбой ядра — рендер не роняем
+        return None
 
 
 def _размыть(a, раз, родная):
