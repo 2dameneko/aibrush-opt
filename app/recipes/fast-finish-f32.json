@@ -6,7 +6,8 @@
     "Quality: SSIM to the source 0.6604 for BOTH paths (identical to 4 decimals), avg |delta| 12.92 for both. Pixel-wise the big band sheet differs in 3931 of 5 874 400 pixels; 22 of them by more than 1/255 and 4 isolated pixels by more than 5/255 (max 22/255) - single-pixel dots at stroke edges where rounding flips a clip. Owner looked at the paired 1:1 crops on 03.12 (out/СРАВНИ_КРОПЫ/12_f32-против-дефолта_финиш2800_*.png) and said there is no visible difference, so f32 is accepted for drafts and previews and for this preset.",
     "This is still NOT the bit-exact path: the sheet md5 differs from the golden one, so every classic preset keeps the flag off and the default render stays float64.",
     "The flag is an environment variable (KIST_ПРИБЛ=f32), not a CLI argument; the app puts it into the render job environment and folds it into the preview cache key.",
-    "Same lever on the single-sheet draft path is worth ~7 % too (1400 px one-sheet: 65.4 -> 60.7 s); on the pooled 2800 draft it was ~3 %."
+    "Same lever on the single-sheet draft path is worth ~7 % too (1400 px one-sheet: 65.4 -> 60.7 s); on the pooled 2800 draft it was ~3 %.",
+    "The measured times above (both the 191 s card and the 208 s f64 canon) were taken WITHOUT the batched stroke supplier (--поставщик=лист). Since 03.12 paint_bands.py also understands --поставщик=вектор: the band sheet is bit-identical (md5 36e4fde5...) and all 14 band journals are byte-identical, and the finish path gives -2.75 % (R1b paired-interleaved measurement on the same b085 p20 seed-11 canon, f64 path: sheet 214.8/225.0 s vs vector 222.1/208.9 s, min-vs-min). The f32+vector combo itself was not re-timed, so the card time stays as measured; the app applies its ~3 % supplier multiplier only on top of that estimate."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_bands.py --полосы 14 --ось x --гало 160 + KIST_ПРИБЛ=f32",
