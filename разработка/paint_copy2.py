@@ -47,6 +47,9 @@ def включить_нативные():
                          else tuple(x for x in части.split(',') if x) or None)
     except Exception as e:                            # нет dll / чужая сборка — не беда, медленнее
         print('  Rust-ядра не подключены: %s: %s' % (type(e).__name__, e), flush=True)
+        os.environ['KIST_NATIVE_СБОЙ'] = '%s: %s' % (type(e).__name__, e)
+        if os.environ.get('KIST_NATIVE_STRICT', '0') == '1':
+            raise                                     # гейты/CI: тихая потеря ×2 недопустима
         os.environ['KIST_NATIVE'] = '0'               # детям (процессам-полосам) тоже не надо
         return False
     return True
