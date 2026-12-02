@@ -96,6 +96,37 @@ Mechanics worth knowing:
 * The pool keeps up to ~6.8 GB of resident workers at 2800 px — fine on a 64 GB machine,
   lower `Brush pool` on smaller ones (the slider and the recipe card say so too).
 
+## Approximate kernels and stroke supplier (two extra speed levers)
+
+Under *Fine tuning → Speed* there are two more opt-in levers on top of the draft mode.
+Both default to the classic bit-exact path (`нет` / `лист`) and both are part of the
+preview cache key, so a tile painted under them never masquerades as a classic one.
+
+* **Approximate kernels** (`Приближённые ядра`, `нет`/`f32`) → env `KIST_ПРИБЛ=f32` on the
+  job (`схема.окружение_джоба` → `config.окружение_рендера`); no command-line flag. The four
+  heaviest dense stages (level / mix / un-level / spread-through) compute in float32:
+  measured −7.2 % wall on a 1400 px single sheet, the worst pixel moves by 1/255 (invisible
+  in 1:1 crops) and repeats stay deterministic. **Not the bit-exact path: the reference
+  md5s belong to the f64 default, under f32 `copy.png` hashes differently** (1400 px gold
+  `adbc5ff8…` vs f32 `528b2256…`). Use for drafts and previews; the golden band presets
+  keep `нет` and their job environment stays byte-for-byte the old one.
+* **Stroke supplier** (`Поставщик мазков`, `лист`/`вектор`) → the CLI argument
+  `--поставщик вектор` of `paint_copy2.py` (an argument, not an env variable). The stroke
+  plan of stages 2–4 is built in batches: **the sheet and the run journal stay
+  bit-identical** (verified on five recipes, including the thin b040 in band order), and
+  pooled thin styles get ~3 % faster. The flag is emitted for single-sheet runs only —
+  the band pipeline never receives it, so band reference md5s cannot move.
+* Both draft cards (`fast_draft_2800`, `fast_draft_2800_f32`) ship with `вектор` because it
+  is bit-exact; `f32` is the only card that changes pixels.
+* **`fast_finish_2800_f32`** is the finished band look with the same lever: the 14-band
+  pass in float32, 191 s instead of 208 s at 2800 px, SSIM to the source identical to four
+  decimals (0.6604) and the worst pixel 1/255 — accepted after a crop check, but its md5 is
+  not the golden band md5, so the classic cards keep the exact path.
+* The time estimate next to *Sheet size* and on the preset cards uses the measured card of
+  the same mode (bands vs single-sheet) and of the same levers, so `f32` cards show their
+  own measured seconds; a lever the base card was not measured with is discounted by the
+  measured ratio (−8 % bands / −7 % single-sheet for `f32`, −3 % for `вектор`).
+
 ## API (curl)
 
 ```

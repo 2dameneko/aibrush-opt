@@ -1,0 +1,35 @@
+{
+  "name": "fast finish 2800 (bands + float32 dense stages)",
+  "notes": [
+    "FINISH mode: the same 14-band cut of paint_bands.py that the classic presets use, only with the four heaviest dense stages (leveling / mixing / un-leveling / spread-through) computed in float32 (env KIST_ПРИБЛ=f32). Nothing else changes: same bands, same halo, same stroke journal path.",
+    "Measured 03.12 on the reference photo, 2800 px, seed 11, --полосы 14 --ось x --гало 160, paired interleaved repeats: float64 212.1/207.6 s (min 207.6, md5 36e4fde5... = the band canon), float32 191.7/191.2 s (min 191.2, md5 5e1ff113..., stable across repeats) = 7.9 % faster.",
+    "Quality: SSIM to the source 0.6604 for BOTH paths (identical to 4 decimals), avg |delta| 12.92 for both; worst pixel 1/255. Owner looked at the paired 1:1 crops on 03.12 and said there is no visible difference, so f32 is accepted for drafts and previews and for this preset.",
+    "This is still NOT the bit-exact path: the sheet md5 differs from the golden one, so every classic preset keeps the flag off and the default render stays float64.",
+    "The flag is an environment variable (KIST_ПРИБЛ=f32), not a CLI argument; the app puts it into the render job environment and folds it into the preview cache key.",
+    "Same lever on the single-sheet draft path is worth ~7 % too (1400 px one-sheet: 65.4 -> 60.7 s); on the pooled 2800 draft it was ~3 %."
+  ],
+  "engine": "aibrush engine brush (oil)",
+  "mode": "paint_bands.py --полосы 14 --ось x --гало 160 + KIST_ПРИБЛ=f32",
+  "side": 2800,
+  "seed": 11,
+  "stages": "1234",
+  "fast": true,
+  "benchmarks": {
+    "windows_2800_b085_p20_bands14_x_g160_f64": "212.1 / 207.6 s (min 207.6) · SSIM 0.6604 · md5 36e4fde5 (the golden band canon)",
+    "windows_2800_b085_p20_bands14_x_g160_f32": "191.7 / 191.2 s (min 191.2) · SSIM 0.6604 · md5 5e1ff113 (deterministic between repeats)",
+    "windows_1400_one_sheet_b085_f64_vs_f32": "65.4 -> 60.7 s, md5 adbc5ff8 -> 528b2256"
+  },
+  "пресеты_2800": {
+    "fast_finish_2800_f32": {
+      "кисть": 0.85,
+      "плотность": 2.0,
+      "полосы": 14,
+      "ось": "x",
+      "гало": 160,
+      "приближение": "f32",
+      "время_с": 191.0,
+      "ssim_к_источнику": 0.6604,
+      "смысл": "FINISH look ~8 % faster: the same 14-band pass with float32 dense stages, 191 s instead of 208 s at 2800 px; SSIM to the source identical, worst pixel 1/255, but the file md5 is not the golden one"
+    }
+  }
+}

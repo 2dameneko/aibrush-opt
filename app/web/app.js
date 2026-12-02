@@ -27,10 +27,18 @@ const EN = {
   пул:       {имя: 'Brush pool (workers)', hint: '0 = off (classic single process, the finished look goes through band presets). 8 = fast DRAFT/PREVIEW mode: brush copies pooled over 8 spawn workers, ~150 s at 2800 px, looser brushwork than the final bands. The pool keeps up to ~6.8 GB of workers resident — lower it on small machines.'},
   cores:     {имя: 'Engine threads', hint: 'Threads inside the engine (--cores). 8 beats 1, 14 regresses; the painted sheet does not depend on it.'},
   spawn:     {имя: 'Spawn workers (KIST_SPAWN)', hint: 'Worker processes with shared memory, resident across stages. Requires the driver to guard with if __name__ == "__main__" — paint_copy2.py does.'},
+  приближение: {имя: 'Approximate kernels', hint: 'float32 math in the heavy stages. Same look (worst pixel 1/255, invisible in 1:1 crops), ~3% on bands and ~7% on single-sheet drafts; the file is no longer the bit-exact one, so the classic presets keep it off.'},
+  поставщик:   {имя: 'Stroke supplier', hint: 'batches = the stroke plan is built in batches instead of stroke by stroke: bit-identical sheet AND stroke journal, ~3% faster on thin pooled styles. per stroke = the original path.'},
 };
 const ГЛАВНЫЕ = ['кисть', 'плотность', 'гало'];   // первый экран; остальное под «Fine tuning»
 const ВАРИАНТЫ_EN = {черед: 'mixed', лист: 'rows (line by line)', полосы: 'bands (draft)',
                      x: 'x · vertical', y: 'y · horizontal'};
+// варианты, зависящие от параметра (значение «лист» значит «rows» для порядка обхода
+// и «per stroke» для поставщика)
+const ВАРИАНТЫ_ПО_КЛЮЧУ = {
+  поставщик: {лист: 'per stroke', вектор: 'in batches'},
+  приближение: {нет: 'exact (bit-identical)', f32: 'float32 (faster, not bit-exact)'},
+};
 
 const ПРЕСЕТЫ_EN = {
   b085_p20: {имя: 'Classic oil', note: 'Bold base strokes, full coverage — the house look'},
@@ -67,9 +75,15 @@ function оценкаЛиста(п) {                    // та же эврис
   const пс = Object.values(пресеты);
   if (!пс.length) return 0;
   const б = parseFloat(п.кисть ?? 0.85), плот = parseFloat(п.плотность ?? 2.0);
-  let ближ = пс[0], дмин = Infinity;
-  for (const q of пс) {
-    const д = (q.кисть - б) ** 2 + ((q.плотность - плот) / 2) ** 2;
+  const прибл = п.приближение ?? 'нет', поставщик = п.поставщик ?? 'лист';
+  const полосный = (parseInt(п.полосы ?? 14, 10) > 1);
+  // база — карточка своего режима и (в идеале) своих рычагов: она измерялась с ними
+  const карточки = пс.filter(q => (parseInt(q.полосы ?? 1, 10) > 1) === полосный);
+  const расстояние = (q) => ((q.кисть - б) ** 2 + ((q.плотность - плот) / 2) ** 2
+    + (((q.приближение ?? 'нет') !== прибл || (q.поставщик ?? 'лист') !== поставщик) ? 0.05 : 0));
+  let ближ = (карточки.length ? карточки : пс)[0], дмин = Infinity;
+  for (const q of (карточки.length ? карточки : пс)) {
+    const д = расстояние(q);
     if (д < дмин) { дмин = д; ближ = q; }
   }
   let т = Number(ближ.время_с || 220);
@@ -82,6 +96,9 @@ function оценкаЛиста(п) {                    // та же эврис
               : Math.min(1.3, Math.max(0.85, 1 + 0.02 * (14 - н)));
   т += Math.max(0, parseInt(п.гало ?? 160, 10) - parseInt(ближ.гало ?? 160, 10))
        * (parseFloat(п.side) / 2800) ** 2;
+  // рычаги скорости (те же числа, что схема.оценка_листа), только если база без них
+  if (прибл === 'f32' && (ближ.приближение ?? 'нет') !== 'f32') т *= полосный ? 0.92 : 0.93;
+  if (поставщик !== 'лист' && (ближ.поставщик ?? 'лист') !== поставщик) т *= 0.97;
   return Math.round(т);
 }
 
@@ -124,7 +141,7 @@ function поле(п) {
   } else if (п.тип === 'choice') {
     ввод = `<div class="заголовок"><label for="${ид}">${экр(подп.имя)}</label>
       <span class="значение" id="з-${п.ключ}"></span></div><select id="${ид}"
-      aria-label="${экр(подп.имя)}">${п.варианты.map(в => `<option value="${в}">${экр(ВАРИАНТЫ_EN[в] || в)}</option>`).join('')}</select>`;
+      aria-label="${экр(подп.имя)}">${п.варианты.map(в => `<option value="${в}">${экр((ВАРИАНТЫ_ПО_КЛЮЧУ[п.ключ] || {})[в] || ВАРИАНТЫ_EN[в] || в)}</option>`).join('')}</select>`;
   } else if (п.тип === 'bool') {
     ввод = `<div class="заголовок"><label><input id="${ид}" type="checkbox"> ${экр(подп.имя)}</label></div>`;
   } else if (п.тип === 'этапы') {
@@ -155,7 +172,7 @@ function поле(п) {
   const показатьЗначение = () => {
     const зн = $('з-' + п.ключ); if (!зн) return;
     if (п.ключ === 'side') зн.textContent = `${парам.side} px · ≈${fmtВремя(оценкаЛиста(парам))}`;
-    else зн.textContent = ВАРИАНТЫ_EN[парам[п.ключ]] ?? парам[п.ключ];
+else зн.textContent = (ВАРИАНТЫ_ПО_КЛЮЧУ[п.ключ] || {})[парам[п.ключ]] ?? ВАРИАНТЫ_EN[парам[п.ключ]] ?? парам[п.ключ];
   };
   const обновить = () => {
     let з = прочесть();
@@ -212,10 +229,10 @@ function обновитьВременаПресетов() {
 function применитьПресет(имя) {
   const п = пресеты[имя];
   const КЛЮЧИ = ['кисть', 'плотность', 'полосы', 'ось', 'гало',
-                 'порядок', 'пул', 'cores', 'spawn'];   // последние — быстрый черновик
+                 'порядок', 'пул', 'cores', 'spawn', 'приближение', 'поставщик'];
   for (const к of КЛЮЧИ) if (к in п) парам[к] = п[к];
   // выбор классического пресета гасит черновой режим, если пресет его не задаёт
-  const GАСИТЕЛЬНОЕ = {пул: 0, cores: 1, spawn: false};
+  const GАСИТЕЛЬНОЕ = {пул: 0, cores: 1, spawn: false, приближение: 'нет', поставщик: 'лист'};
   for (const к in GАСИТЕЛЬНОЕ) if (!(к in п)) парам[к] = GАСИТЕЛЬНОЕ[к];
   синхронизироватьПоля();
   document.querySelectorAll('#пресеты button').forEach((б, н) =>
