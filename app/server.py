@@ -250,7 +250,7 @@ async def превью_подготовить(тип, тело):
         return FileResponse(файл, media_type='image/png',
                             headers={'X-Preview-Key': ключ})
     argv = ['x'] + схема.команда(п2, кроп, 'out', превью=True)
-    задача = await app.state.воркер.превью(ключ, argv, файл)
+    задача = await app.state.воркер.превью(ключ, argv, файл, схема.окружение_джоба(п2))
     return JSONResponse(dict(статус='queued', ключ=ключ, тип=тип,
                              оценка=round(схема.оценка_тайла(dict(парам, tile=rect[2]
                                                                   if тип == 'тайл' else 1024)), 1)),

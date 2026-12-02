@@ -1,0 +1,52 @@
+{
+  "name": "fast draft 2800 (brush pool + spawn workers)",
+  "notes": [
+    "FAST DRAFT mode: one whole sheet painted by paint_copy2.py with the brush copies pooled over K worker processes (--пул-кистей) and engine threads (--cores), workers spawned with shared memory (env KIST_SPAWN=1) and kept resident between stages.",
+    "Accepted 02.12 after measurements (phase diary разработка/ХОД_СКОРОСТЬ2.md, points P3/P4/P8/P11): 152-158 s at 2800 px instead of 212 s for the 14-band cut.",
+    "THIS IS A DIFFERENT LOOK, NOT A WORSE BAND SHEET. The draft reads as a live sketch stage: ground shows through, half-tones are grainy, SSIM to the source 0.5688 vs 0.6619 of the band canon. Bands re-paint the halo zone (a cross-faded double pass, x1.9-x3.0 strokes) which smooths for free; the pool does not.",
+    "OWNER VERDICT (02.12, after side-by-side crop comparisons): single-sheet pool modes are DRAFT/PREVIEW ONLY - in a finished picture the looser brushwork reads as too coarse (pool SSIM 0.48-0.62 vs 0.66 of the band canon). Finished renders go through the band presets (oil-bands-2800); this recipe is for looking at a photo quickly.",
+    "Grid order matters: with the default 'черед' (mixed) order each stroke dries alone and the sheet turns stippled; '--порядок полосы' paints band-wise like the band mode does (neighbour strokes stay wet together) and is what the preset uses. 'полосы' order only makes sense together with the pool.",
+    "Flags are understood by paint_copy2.py only; the band pipeline (paint_bands.py) does not take --пул-кистей/--cores/--порядок and ignores them (the app only emits them for single-sheet runs).",
+    "SPAWN GUARD TRAP: with KIST_SPAWN=1 the engine re-imports the driver script in every worker, so the driver MUST have the `if __name__ == '__main__':` guard. paint_copy2.py has it. The app itself never runs the engine in-process (renders are always subprocesses), so uvicorn survives the flag.",
+    "MEMORY: the pool keeps up to ~6.8 GB of resident workers at 2800 px (8 workers, each holding brush and canvas copies; residency across stages costs about +2 GB). Fine on a 64 GB machine; lower --пул-кистей or turn spawn off on smaller ones.",
+    "The other speed-ups of the phase (stroke supplier, memoization, BLAS shims) are engine defaults now - no flags needed, every mode got faster.",
+    "Command (Windows, run from разработка; PYTHONPATH = the engine + the windll_patch shim):",
+    "$env:PYTHONPATH=\"$PWD\\..\\движок;$PWD\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы"
+  ],
+  "engine": "aibrush engine brush (oil)",
+  "mode": "paint_copy2.py single sheet + --пул-кистей 8 + --cores 8 + --порядок полосы + KIST_SPAWN=1",
+  "side": 2800,
+  "seed": 5,
+  "stages": "1234",
+  "fast": true,
+  "memory_gb": 6.8,
+  "memory_note": "pool of 8 spawn workers is resident up to ~6.8 GB at 2800 px; OK on 64 GB, lower the pool on less",
+  "benchmarks": {
+    "windows_2800_b085_p20_pool8_spawn_bandorder": "152-158 s (engine after the P6+P7 speed-ups; md5 stable between runs)",
+    "windows_2800_b085_p20_pool8_spawn": "152-155 s with the default mixed order too, but the sheet comes out stippled",
+    "windows_2800_b085_p20_bands14_x_g160": "212 s · SSIM 0.6619 · |avg delta| 12.74 (the finished canon, different look)",
+    "thin_presets_note": "on the thin presets (b057/b040) the pool LOSES to bands on both axes (177.5 s vs 134.1 s; 248.4 s vs 150.0 s): the draft niche is the b085 mass style only"
+  },
+  "quality_pareto": {
+    "draft_b085_pool8_bandorder": "≈155 s · SSIM 0.5688 · |avg delta| 14.75",
+    "bands_b085_14x_halo160": "212 s · SSIM 0.6619 · |avg delta| 12.74",
+    "draft_plus_density": "band-order draft at density 2.6 with kernel smoothing =165-200 s · SSIM 0.6232 · |avg delta| 13.35",
+    "note": "no point with SSIM >= bands and wall < 212 s exists yet; the draft ceiling is ≈0.62, SSIM 0.66 needs density ≈2.9-3.0 ≈ 240-260 s"
+  },
+  "пресеты_2800": {
+    "_комментарий": "Preset keys and values stay Russian - they are CLI values; prose is English. полосы=1 routes the app to paint_copy2 (the pool flags are unknown to paint_bands). The engine pool/spawn knobs are off in every other preset: their sheets stay bit-identical.",
+    "fast_draft_2800": {
+      "кисть": 0.85,
+      "плотность": 2.0,
+      "полосы": 1,
+      "порядок": "полосы",
+      "пул": 8,
+      "cores": 8,
+      "spawn": true,
+      "время_с": 155.0,
+      "ssim_к_источнику": 0.5688,
+      "память_гб": 6.8,
+      "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, ~150 s at 2800 px — looser than the band presets, not the finished look"
+    }
+  }
+}

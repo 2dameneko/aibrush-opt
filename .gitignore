@@ -26,3 +26,6 @@ pastel-samples/
 
 # interrupted atomic writes (preview crops)
 *.part
+
+# P14 verification artifacts (fast-draft app-vs-CLI runs)
+app/_p14/

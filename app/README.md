@@ -27,7 +27,7 @@ process (FastAPI + uvicorn); state lives in `app/data/app.db`.
 
 ## Screen and gestures
 
-* **First screen**: three preset cards (human name + one line of what it is + ≈time),
+* **First screen**: four preset cards (human name + one line of what it is + ≈time),
   three main sliders (`Brush size`, `Stroke density`, `Seam overlap (halo)`), the photo
   in the viewer, the queue. Everything else (`Sheet size`, seed, `Bands`, `Cut axis`,
   `Stages`, fast, order, ground, “Seam preview”, “Show band grid”) sits under a collapsed
@@ -63,9 +63,38 @@ process (FastAPI + uvicorn); state lives in `app/data/app.db`.
   there is nothing to compare yet.
 * Waiting: sliders and dragging stay live, stale previews are cancelled. Slider debounce
   ~700 ms, loupe ~400 ms after release.
-* Presets are keys 1–3; “Add to queue” is Enter; “Seam preview” (in Fine tuning) paints a
+* Presets are keys 1–4; “Add to queue” is Enter; “Seam preview” (in Fine tuning) paints a
   strip across a band border — the only way to actually see the halo effect. The queue
   header shows a total estimate (“Queue · 2 waiting · ≈1.8 min”).
+
+## Fast draft mode (brush pool + spawn workers)
+
+**Draft/preview mode — faster, looser brushwork, not the finished look.** The fourth
+preset card **Fast draft** paints one whole sheet in a single `paint_copy2` pass with
+brush copies pooled over worker processes: `--пул-кистей 8` + `--cores 8` +
+grid order `--порядок полосы` + env `KIST_SPAWN=1` (the last three knobs are also
+exposed under *Fine tuning → Speed*; all off = classic behaviour, sheet bit-identical).
+Measured ~150 s at 2800 px instead of 212 s for the 14-band cut. Use it to look at a
+photo quickly and pick composition/seed; **the band presets (cards 1–3) stay the
+default path for final renders.**
+
+Draft is **not a worse band sheet — it is a different kind of sheet**. Bands re-paint
+the halo overlap (a cross-faded double pass) and that smoothing is free; the draft
+therefore reads as a live sketch stage of the same brush (measured SSIM to source
+0.48–0.62 depending on preset vs 0.66 for the band canon — in crop comparisons owners
+read the single-sheet pool look as too coarse for a finished picture). Quick
+underpainting → draft; finished look → bands. An honest artistic choice, not a defect.
+Recipe with all measurements: `app/recipes/fast-draft-2800.json`.
+
+Mechanics worth knowing:
+
+* The pool flags exist only for `paint_copy2.py`; the band pipeline never receives them,
+  and presets without them produce exactly the old command line.
+* `KIST_SPAWN=1` makes the engine re-import the driver script inside every worker, so a
+  driver must have the `if __name__ == '__main__':` guard — `paint_copy2.py` has one, and
+  the app itself only ever runs renders as subprocesses, so uvicorn is unaffected.
+* The pool keeps up to ~6.8 GB of resident workers at 2800 px — fine on a 64 GB machine,
+  lower `Brush pool` on smaller ones (the slider and the recipe card say so too).
 
 ## API (curl)
 

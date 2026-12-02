@@ -48,11 +48,19 @@ RENDER_PY = os.environ.get('AIBRUSH_RENDER_PY') or os.path.join(
 КИСТBOX_ДЛЛ = os.path.join(РАЗРАБОТКА, 'kistbox', 'target', 'release', 'kistbox.dll')
 
 
-def окружение_рендера():
-    """Среду конвейера собираем как в `гейты.py`/`ab_tail.py`: движок + шим в PYTHONPATH."""
+def окружение_рендера(доп=None):
+    """Среду конвейера собираем как в `гейты.py`/`ab_tail.py`: движок + шим в PYTHONPATH.
+
+    `доп` — дополнительные переменные джоба из рецепта (например KIST_SPAWN='1' для
+    spawn-воркеров быстрого черновика). Без `доп` среда ровно прежняя.
+    Память: пульный 2800 (--пул-кистей 8 + spawn) держит до ~6.8 ГБ резидентных воркеров —
+    на машине с 64 ГБ ок, на меньшей убавляйте пул (предупреждение в слайдере и рецепте).
+    """
     е = dict(os.environ)
     е['PYTHONPATH'] = os.pathsep.join([ДВИЖОК, ШИМ, е.get('PYTHONPATH', '')])
     е['PYTHONIOENCODING'] = 'utf-8'
+    if доп:
+        е.update({к: str(в) for к, в in доп.items()})
     return е
 
 

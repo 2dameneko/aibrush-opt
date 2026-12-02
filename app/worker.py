@@ -90,10 +90,11 @@ class Воркер:
             return [sys.executable, '-X', 'utf8', config.СТАБ] + argv[2:]
         return [config.RENDER_PY, '-X', 'utf8'] + argv[1:]
 
-    async def _запустить(self, ключ, argv):
+    async def _запустить(self, ключ, argv, е=None):
+        """е — дополнительные переменные среды джоба (схема.окружение_джоба): None = обычная."""
         return await asyncio.create_subprocess_exec(
             *self._команда_прогона(argv),
-            cwd=config.РАЗРАБОТКА, env=config.окружение_рендера(),
+            cwd=config.РАЗРАБОТКА, env=config.окружение_рендера(е),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
 
@@ -110,16 +111,19 @@ class Воркер:
                 pass
 
     # ------------------------------------------------------------- превью
-    async def превью(self, ключ, argv, файл):
-        """Отрисовать тайл/шов-полосу в `файл`. Повторный вызов по тому же ключу ждёт текущий."""
+    async def превью(self, ключ, argv, файл, е=None):
+        """Отрисовать тайл/шов-полосу в `файл`. Повторный вызов по тому же ключу ждёт текущий.
+
+        е — дополнительные переменные среды из параметров (пульный черновик: KIST_SPAWN).
+        """
         готовая = self.превью_задачи.get(ключ)
         if готовая:
             return готовая
-        задача = asyncio.create_task(self._превью_прогон(ключ, argv, файл))
+        задача = asyncio.create_task(self._превью_прогон(ключ, argv, файл, е))
         self.превью_задачи[ключ] = задача
         return задача
 
-    async def _превью_прогон(self, ключ, argv, файл):
+    async def _превью_прогон(self, ключ, argv, файл, е=None):
         try:
             if ключ in self.отменено:
                 return 'отменено'
@@ -133,7 +137,7 @@ class Воркер:
                 аргв = list(argv)
                 аргв[аргв.index('--out') + 1] = каталог
                 т0 = time.time()
-                прог = await self._запустить(ключ, аргв)
+                прог = await self._запустить(ключ, аргв, е)
                 self.процессы[ключ] = прог
                 хвост = await self._считать_вывод(прог, ключ)
                 копия = os.path.join(каталог, 'copy.png')
@@ -199,6 +203,9 @@ class Воркер:
             self.хр.джоб_обновить(ид, статус='running', начат=time.time(), каталог=каталог,
                                   argv=json.dumps(argv))
             парам = json.loads(джоб['параметры'])
+            # среда джоба: spawn-воркеры пульного черновика (KIST_SPAWN) приходят из параметров;
+            # без пульных флагов словарь пуст — окружение побитово прежнее
+            е = схема.окружение_джоба(парам)
             всего_полос = int(парам.get('полосы', 1))
             self.прогресс[ид] = {'полос_всего': всего_полос, 'полос_начато': 0,
                                  'полос_готово': 0, 'этап': None, 'сек': 0}
@@ -207,7 +214,7 @@ class Воркер:
             ошибка = None
             статус = 'done'
             try:
-                прог = await self._запустить(ключ, argv)
+                прог = await self._запустить(ключ, argv, е)
                 self.процессы[ключ] = прог
                 хвост = await self._считать_вывод(прог, ключ, ловить=True, джоб=ид)
                 if ид in self.отменено or прог.returncode not in (0, None):

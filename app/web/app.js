@@ -24,14 +24,19 @@ const EN = {
   грунт:     {имя: 'Ground colour R,G,B', hint: 'The canvas colour showing through under the paint.'},
   обзор:     {имя: 'Also write overview.png', hint: 'Does not affect copy.png; costs ~3.5 frames of painting time.'},
   tile:      {имя: 'Preview tile size', hint: 'Now chosen by the loupe: it paints exactly the area under the window.'},
+  пул:       {имя: 'Brush pool (workers)', hint: '0 = off (classic single process, the finished look goes through band presets). 8 = fast DRAFT/PREVIEW mode: brush copies pooled over 8 spawn workers, ~150 s at 2800 px, looser brushwork than the final bands. The pool keeps up to ~6.8 GB of workers resident — lower it on small machines.'},
+  cores:     {имя: 'Engine threads', hint: 'Threads inside the engine (--cores). 8 beats 1, 14 regresses; the painted sheet does not depend on it.'},
+  spawn:     {имя: 'Spawn workers (KIST_SPAWN)', hint: 'Worker processes with shared memory, resident across stages. Requires the driver to guard with if __name__ == "__main__" — paint_copy2.py does.'},
 };
 const ГЛАВНЫЕ = ['кисть', 'плотность', 'гало'];   // первый экран; остальное под «Fine tuning»
-const ВАРИАНТЫ_EN = {черед: 'mixed', лист: 'rows (line by line)', x: 'x · vertical', y: 'y · horizontal'};
+const ВАРИАНТЫ_EN = {черед: 'mixed', лист: 'rows (line by line)', полосы: 'bands (draft)',
+                     x: 'x · vertical', y: 'y · horizontal'};
 
 const ПРЕСЕТЫ_EN = {
   b085_p20: {имя: 'Classic oil', note: 'Bold base strokes, full coverage — the house look'},
   b057_p28: {имя: 'Fine brush', note: 'Thin strokes, dense grid — painterly oil'},
   b040_p40: {имя: 'Pastel detail', note: 'Finest strokes, maximum clarity, pastel-like texture'},
+  fast_draft_2800: {имя: 'Fast draft', note: 'DRAFT / PREVIEW ONLY — same brush as Classic oil, painted by a pool of 8 spawn workers in ~150 s: faster, looser brushwork, NOT the finished look; render finals with the band presets'},
 };
 
 let схема = null;
@@ -72,7 +77,9 @@ function оценкаЛиста(п) {                    // та же эврис
   const этапы = [...String(п.stages || '1234')].filter(ч => '1234'.includes(ч)).length / 4;
   т *= Math.max(0.15, этапы) ** 1.15;
   const н = parseInt(п.полосы ?? 14, 10);
-  т *= н <= 1 ? 2.4 : Math.min(1.3, Math.max(0.85, 1 + 0.02 * (14 - н)));
+  // одинокий процесс без пула медленнее полос; пул+spawn (fast draft) рисит лист-со-слайдерами сам
+  т *= н <= 1 ? (parseInt(п.пул ?? 0, 10) > 0 ? 1 : 2.4)
+              : Math.min(1.3, Math.max(0.85, 1 + 0.02 * (14 - н)));
   т += Math.max(0, parseInt(п.гало ?? 160, 10) - parseInt(ближ.гало ?? 160, 10))
        * (parseFloat(п.side) / 2800) ** 2;
   return Math.round(т);
@@ -184,6 +191,8 @@ function построитьПресеты() {
     кн.id = 'пресет-' + н;
     кн.title = `${имя} · brush ${п.кисть} · density ${п.плотность}` +
       (п.полосы ? ` · ${п.полосы} bands` : '') + (п.гало ? ` · halo ${п.гало} px` : '') +
+      (п.пул ? ` · brush pool ${п.пул} × ${п.cores || 1} threads${п.spawn ? ' + spawn' : ''}` : '') +
+      (п.память_гб ? ` · up to ${п.память_гб} GB RAM while painting` : '') +
       (п.время_с ? ` · measured ${п.время_с} s at 2800 px` : '');
     кн.innerHTML = `<b>${н + 1} · ${экр(англ.имя)}</b>
       <div class="нотка">${экр(англ.note)}</div>
@@ -202,7 +211,12 @@ function обновитьВременаПресетов() {
 
 function применитьПресет(имя) {
   const п = пресеты[имя];
-  for (const к of ['кисть', 'плотность', 'полосы', 'ось', 'гало']) if (к in п) парам[к] = п[к];
+  const КЛЮЧИ = ['кисть', 'плотность', 'полосы', 'ось', 'гало',
+                 'порядок', 'пул', 'cores', 'spawn'];   // последние — быстрый черновик
+  for (const к of КЛЮЧИ) if (к in п) парам[к] = п[к];
+  // выбор классического пресета гасит черновой режим, если пресет его не задаёт
+  const GАСИТЕЛЬНОЕ = {пул: 0, cores: 1, spawn: false};
+  for (const к in GАСИТЕЛЬНОЕ) if (!(к in п)) парам[к] = GАСИТЕЛЬНОЕ[к];
   синхронизироватьПоля();
   document.querySelectorAll('#пресеты button').forEach((б, н) =>
     б.classList.toggle('выбран', пресетИмена[н] === имя));
@@ -359,7 +373,9 @@ function синхронизироватьВиды() {
 // ---------------------------------------------------------------------- очередь
 function краткоеОписание(п) {
   return `brush ${п.кисть} · density ${п.плотность} · ${п.полосы} bands ${п.ось} · ` +
-    `halo ${п.гало} · ${п.side} px · seed ${п.seed} · stages ${п.stages}`;
+    `halo ${п.гало} · ${п.side} px · seed ${п.seed} · stages ${п.stages}` +
+    (п.пул ? ` · FAST DRAFT: pool ${п.пул} · ${п.cores || 1} threads` +
+            `${п.spawn ? ' · spawn' : ''} · ${п.порядок || 'черед'} order` : '');
 }
 
 async function обновитьОчередь() {
@@ -548,7 +564,7 @@ async function главный() {
 
   document.addEventListener('keydown', (в) => {
     if (в.target.matches && в.target.matches('input, textarea, select')) return;
-    if (в.key >= '1' && в.key <= '3' && пресетИмена[+в.key - 1]) применитьПресет(пресетИмена[+в.key - 1]);
+    if (в.key >= '1' && в.key <= '9' && пресетИмена[+в.key - 1]) применитьПресет(пресетИмена[+в.key - 1]);
     else if (в.key === 'Enter') вОчередь();
     else if (в.key === ' ') { в.preventDefault(); вьювер.вписать(); }
     else if (в.key.toLowerCase() === 'r' || в.key.toLowerCase() === 'к') лупа.перекрасить();
