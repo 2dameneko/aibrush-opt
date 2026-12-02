@@ -386,12 +386,17 @@ def прогнать(h, rng, pool, W, H, bx, by, шx, шy, разброс, col, 
                 for _ in range(L):
                     iy0 = _окр(py, Hm1)
                     ix0 = _окр(px, Wm1)
-                    x2 = px + sgn * C1[iy0, ix0]
-                    y2 = py + sgn * S1[iy0, ix0]
+                    # float() явен: `py + sgn*C1[...]` без него по NEP-50 даёт float32
+                    # (python-float слабый), а золотой streamline и _rk2 ведут траекторию
+                    # в float64 (база np.float64 + f32-шаг → f64). На y~1700 f32-квант 1.2e-4
+                    # иногда переводит округление индекса поля через .5 — счёт уезжал на ±1
+                    # (полосный 2800, assert «счёт k vs RK2»). float(f32) == f64-значение шага.
+                    x2 = px + float(sgn * C1[iy0, ix0])
+                    y2 = py + float(sgn * S1[iy0, ix0])
                     iy1 = _окр(y2, Hm1)
                     ix1 = _окр(x2, Wm1)
-                    px = px + sgn * C2[iy1, ix1]
-                    py = py + sgn * S2[iy1, ix1]
+                    px = px + float(sgn * C2[iy1, ix1])
+                    py = py + float(sgn * S2[iy1, ix1])
                     if not (0 <= px < Wm and 0 <= py < Hm):
                         break
                     k += 1
@@ -437,7 +442,12 @@ def прогнать(h, rng, pool, W, H, bx, by, шx, шy, разброс, col, 
         cntM, XM, YM = _rk2(ang, xsа, ysа, шаг, Lа, -1.0)
         кап = int(Lа.max())
         if np.any(np.where(plus, cntP, cntM)[с] != kk):
-            raise AssertionError('поставщик: счёт k не совпал с векторным RK2')
+            bad = int(np.nonzero(np.where(plus, cntP, cntM)[с] != kk)[0][0])
+            u = int(с[bad])
+            raise AssertionError('поставщик: счёт k не совпал с векторным RK2: u=%d k=%d cntP=%d '
+                                 'cntM=%d L=%d sgn=%+d x=%.6f y=%.6f холст=%dx%d'
+                                 % (u, kk[bad], cntP[u], cntM[u], Lа[u],
+                                    1 if plus[u] else -1, xsа[u], ysа[u], Wm, Hm))
         offc = np.concatenate([[0], np.cumsum(lens)])
         NC = int(offc[-1])
         jloc = np.arange(NC) - np.repeat(offc[:-1], lens)
