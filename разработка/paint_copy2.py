@@ -366,6 +366,83 @@ def stage_4(h, src, rng, W, H, pool=None):
 STAGES = [('подмалёвок', stage_1), ('массы', stage_2), ('письмо', stage_3), ('акценты', stage_4)]
 
 
+# ---------------------------------------------------------------- R1: векторный поставщик
+def stage_2в(h, src, rng, W, H, pool=None):
+    """Массы — пачками (поставщик.прогнать); тот же rng-порядок, тот же лист.
+    Setup побитово = stage_2 (те же кисти/поля/числа)."""
+    import types
+    import поставщик
+    flats = [Кисть.из_файла(PRESET('плоская'), ширина=кш(w), разброс_тона=0.7) for w in (60, 50, 40, 36)]
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.8) for w in (44, 38, 30, 26)]
+    col = blur_rgb(src, 7.0)
+    ang, coh, mag = flow(src, 6.0)
+    bx, by = поставщик.сетка(W, H, 40.0, пл(44), пл(40), ПОРЯДОК, ПОЛОС)
+    cfg = types.SimpleNamespace(
+        кисти=flats + rnds, формы=[0, 0, 0, 0, 1, 1, 1, 1],
+        выбор=lambda c2, m2: np.where(c2 > 0.30, 0, 4) + np.minimum(3, (m2 * 4).astype(np.int64)),
+        нажим=lambda c2: 0.6 + 0.15 * c2,
+        LT=4 + 3 * (1 - mag),                      # f32-таблица L = int(4+3(1-m_))
+        g3=None, hit=None,
+        тон=(0.035, 0.025), шаг=пл(36.0), слой='массы', нагрузка=0.4, ровно=0.2,
+        объект='массы')
+    n, _ = поставщик.прогнать(h, rng, pool, W, H, bx, by, пл(44), пл(40), пл(70.0),
+                              col, ang, coh, mag, cfg, РОВНО)
+    return None
+
+
+def stage_3в(h, src, rng, W, H, pool=None):
+    """Письмо — пачками. Setup побитово = stage_3."""
+    import types
+    import поставщик
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9) for w in (23, 20, 17, 15)]
+    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0)
+    col = blur_rgb(src, 2.0)
+    ang, coh, mag = flow(src, 2.0)
+    bx, by = поставщик.сетка(W, H, 26.0, пл(30), пл(26), ПОРЯДОК, ПОЛОС)
+    cfg = types.SimpleNamespace(
+        кисти=rnds + [shag], формы=[1, 1, 1, 1, 2],
+        выбор=lambda c2, m2: np.where(c2 > 0.45, np.minimum(3, ((1 - m2) * 4).astype(np.int64)), 4),
+        нажим=lambda c2: 0.55 + 0.2 * c2,
+        LT=3 + 3 * coh,                            # f32-таблица L = int(3+3c_)
+        g3=(0.32, 0.34), hit=None,
+        тон=(0.03, 0.02), шаг=пл(22.0), слой='письмо', нагрузка=0.32, ровно=None,
+        объект='письмо')
+    n, _ = поставщик.прогнать(h, rng, pool, W, H, bx, by, пл(30), пл(26), пл(40.0),
+                              col, ang, coh, mag, cfg, РОВНО)
+    return n
+
+
+def stage_4в(h, src, rng, W, H, pool=None):
+    """Акценты — пачками. Setup побитово = stage_4 (в т.ч. int() усечение координат
+    hit-маски — не округление!)."""
+    import types
+    import поставщик
+    narrow = Кисть.из_файла(PRESET('плоская_узкая'), ширина=кш(11), разброс_тона=0.8)
+    liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
+    col = blur_rgb(src, 1.0)
+    ang, coh, mag = flow(src, 1.5)
+    L = src.mean(2)
+    dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
+    light = nd.binary_dilation((L - nd.uniform_filter(L, 41)) > 0.07, iterations=2)
+    edge = nd.binary_dilation((mag > 0.30) & (coh > 0.25), iterations=1)
+    bx, by = поставщик.сетка(W, H, 20.0, пл(26), пл(22), ПОРЯДОК, ПОЛОС)
+
+    cfg = types.SimpleNamespace(
+        кисти=[narrow, liner], формы=[0, 0],
+        выбор=lambda c2, m2: np.where(m2 > 0.6, 1, 0),
+                нажим=lambda c2: 0.72,
+        LT=None, g3=None, hit=dark | light | edge,  # маска int()-усечения в цикле прогона
+        тон=(0.02, 0.012), шаг=пл(24.0), слой='акценты', нагрузка=0.5, ровно=0.35,
+        объект='акценты')
+    n, _ = поставщик.прогнать(h, rng, pool, W, H, bx, by, пл(26), пл(22), пл(26.0),
+                              col, ang, coh, mag, cfg, РОВНО)
+    return n
+
+
+ВЕКТОР_ЭТАПЫ = [('подмалёвок', stage_1), ('массы', stage_2в),
+                ('письмо', stage_3в), ('акценты', stage_4в)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', required=True)
@@ -373,6 +450,9 @@ def main():
     ap.add_argument('--side', type=int, default=1400)
     ap.add_argument('--seed', type=int, default=11)
     ap.add_argument('--stages', default='1234')
+    ap.add_argument('--поставщик', choices=('лист', 'вектор'), default='лист',
+                    help='этапы 2-4: план мазков пачкой векторным поставщиком (побитово тот же лист, '
+                         'снять host-потолок рождений); «лист» — прежний скалярный путь')
     ap.add_argument('--fast', action='store_true', help='без ответов мазков и подсказок: пачка кладётся быстрее')
     ap.add_argument('--cores', type=int, default=1)
     ap.add_argument('--без-нативных', action='store_false', dest='нативные',
@@ -421,7 +501,7 @@ def main():
     # очередь держит кисти по id(), копии и матрицы должны быть живы. Этап 1 не пулизруется.
     pool = ПулКистей(a.пул_кистей, max(W, H)) if a.пул_кистей else None
     h.палитра_с(образец=src, n=14, путь=os.path.join(a.out, 'палитра.png'))
-    for i, (name, fn) in enumerate(STAGES, 1):
+    for i, (name, fn) in enumerate(STAGES if a.поставщик == 'лист' else ВЕКТОР_ЭТАПЫ, 1):
         if str(i) not in a.stages:
             continue
         h.пометка(name, этап=i, объект=name)
