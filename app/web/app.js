@@ -30,7 +30,7 @@ const EN = {
   приближение: {имя: 'Approximate kernels', hint: 'float32 math in the heavy stages. Same look (worst pixel 1/255, invisible in 1:1 crops), ~3% on bands and ~7% on single-sheet drafts; the file is no longer the bit-exact one, so the classic presets keep it off.'},
   поставщик:   {имя: 'Stroke supplier', hint: 'batches = the stroke plan is built in batches instead of stroke by stroke: bit-identical sheet AND stroke journal, ~3% faster on thin pooled styles. per stroke = the original path.'},
 };
-const ГЛАВНЫЕ = ['кисть', 'плотность', 'гало'];   // первый экран; остальное под «Fine tuning»
+const ГЛАВНЫЕ = ['кисть', 'плотность'];   // первый экран; гало и остальное — под «Fine tuning»
 const ВАРИАНТЫ_EN = {черед: 'mixed', лист: 'rows (line by line)', полосы: 'bands (draft)',
                      x: 'x · vertical', y: 'y · horizontal'};
 // варианты, зависящие от параметра (значение «лист» значит «rows» для порядка обхода

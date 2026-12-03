@@ -62,7 +62,8 @@ the halo does buy is wall, almost linearly with crop area:
 | 80 | 360 | ×1.74 | 140.9 s (−33 %) | 0.6086 | 0.93 |
 | 48 | 296 | ×1.45 | 114.1 s (−46 %) | 0.6017 | 0.95 |
 
-So the 160 px halo of the bold preset (`brush reach 73 px`, ×2.19 margin) is an outlier next
+So the 160 px halo the bold preset shipped with until 04.12 (`brush reach 73 px`, ×2.19 margin)
+is an outlier next
 to the thin presets (54/64 and 29/48). Cutting it is a legitimate *new preset* with its own
 golden hash — quality is flat within 0.013 SSIM and no seam becomes visible — but it cannot
 accelerate the existing golden sheet. Making the halo a true knob requires anchoring stages 1–4
@@ -194,7 +195,9 @@ Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресет
 Times re-measured 03.12 with the app's own command builder (`разработка/ab_карточка.py`
 runs `схема.команда` + `схема.окружение_джоба`, i.e. exactly what the *Run* button does);
 the `b085_p20` and `b040_p40` sheets from those runs are the golden band hashes
-`36e4fde5…` and `24233dae…`.
+`422fc2fc…` and `24233dae…`. The bold preset moved to a 96 px halo on 04.12 (see the
+band-rendering section above); its seam figure is the measured column-step ratio across
+the 13 seams (invisible below 1.5), while the thin presets keep their older seam SSIM.
 
 Golden sheets (bit-exact acceptance, used by `pytest app -m slow`):
 700 px `5d5a6e4d16b55d4b3a2819963286b4ba`, 1400 px `adbc5ff8f456f4cbea25d664efd84446`.

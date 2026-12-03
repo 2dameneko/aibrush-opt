@@ -28,11 +28,13 @@ process (FastAPI + uvicorn); state lives in `app/data/app.db`.
 ## Screen and gestures
 
 * **First screen**: four preset cards (human name + one line of what it is + ≈time),
-  three main sliders (`Brush size`, `Stroke density`, `Seam overlap (halo)`), the photo
+  two main sliders (`Brush size`, `Stroke density`), the photo
   in the viewer, the queue. Everything else (`Sheet size`, seed, `Bands`, `Cut axis`,
-  `Stages`, fast, order, ground, “Seam preview”, “Show band grid”) sits under a collapsed
-  **Fine tuning**. Preset internals and a “what happens if you drag right” hint live in
-  titles/labels.
+  `Seam overlap (halo)`, `Stages`, fast, order, ground, “Seam preview”, “Show band grid”)
+  sits under a collapsed **Fine tuning**. Preset internals and a “what happens if you drag
+  right” hint live in titles/labels. The halo is a technical knob: it does not fine-tune
+  the same picture, it picks a different stroke layout (see `OPTIMIZATION.md`), so it is
+  deliberately not on the first screen.
 * **The background around the picture is mid gray `#7f7f7f`**, not black: on black the
   warm oil palette looks different and a color judgment error is guaranteed.
 * Adding a picture: drag file(s) anywhere into the window (several at once works — the
@@ -74,7 +76,7 @@ preset card **Fast draft** paints one whole sheet in a single `paint_copy2` pass
 brush copies pooled over worker processes: `--пул-кистей 8` + `--cores 8` +
 grid order `--порядок полосы` + env `KIST_SPAWN=1` (the last three knobs are also
 exposed under *Fine tuning → Speed*; all off = classic behaviour, sheet bit-identical).
-Measured 140 s at 2800 px instead of 195 s for the 14-band cut. Use it to look at a
+Measured 140 s at 2800 px instead of 151 s for the 14-band cut. Use it to look at a
 photo quickly and pick composition/seed; **the band presets (cards 1–3) stay the
 default path for final renders.**
 

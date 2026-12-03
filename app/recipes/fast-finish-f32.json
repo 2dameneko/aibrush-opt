@@ -7,7 +7,7 @@
     "This is still NOT the bit-exact path: the sheet md5 differs from the golden one, so every classic preset keeps the flag off and the default render stays float64.",
     "The flag is an environment variable (KIST_ПРИБЛ=f32), not a CLI argument; the app puts it into the render job environment and folds it into the preview cache key.",
     "Same lever on the single-sheet draft path is worth ~7 % too (1400 px one-sheet: 65.4 -> 60.7 s); on the pooled 2800 draft it was ~3 %.",
-    "The measured times above (both the 191 s card and the 208 s f64 canon) were taken WITHOUT the batched stroke supplier (--поставщик=лист). Since 03.12 paint_bands.py also understands --поставщик=вектор: the band sheet is bit-identical (md5 36e4fde5...) and all 14 band journals are byte-identical, and the finish path gives -2.75 % (R1b paired-interleaved measurement on the same b085 p20 seed-11 canon, f64 path: sheet 214.8/225.0 s vs vector 222.1/208.9 s, min-vs-min). The f32+vector combo itself was not re-timed, so the card time stays as measured; the app applies its ~3 % supplier multiplier only on top of that estimate."
+    "The measured times above (both the 191 s card and the 208 s f64 canon) were taken WITHOUT the batched stroke supplier (--поставщик=лист). Since 03.12 paint_bands.py also understands --поставщик=вектор: the band sheet is bit-identical (md5 36e4fde5...) and all 14 band journals are byte-identical, and a later paired re-check (03.12) found no measurable gain on the coarse banded finish (see OPTIMIZATION.md), so it is a thin-style lever, not a finish one. The f32+vector combo itself was not re-timed, so the card time stays as measured; the app applies its ~3 % supplier multiplier only on top of that estimate."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_bands.py --полосы 14 --ось x --гало 160 + KIST_ПРИБЛ=f32",
@@ -26,11 +26,12 @@
       "плотность": 2.0,
       "полосы": 14,
       "ось": "x",
-      "гало": 160,
+      "гало": 96,
       "приближение": "f32",
-      "время_с": 182,
-      "ssim_к_источнику": 0.6604,
-      "смысл": "FINISH look ~7 % faster: the same 14-band pass with float32 dense stages, 182 s instead of 195 s at 2800 px (re-measured 03.12 after the windowed splat); SSIM to the source identical, worst pixel 1/255, but the file md5 is not the golden one",
+      "время_с": 139,
+      "ssim_к_источнику": 0.634,
+      "смысл": "FINISH look ~8 % faster: the same 14-band pass with float32 dense stages, 139 s instead of 151 s at 2800 px (re-measured 04.12 on the 96 px halo); SSIM to the source identical, but the file md5 is not the golden one",
+      "канон_04_12": "out/_coord/card_fast_finish_2800_f32_1 · copy 64c80a36 · 138.9 с · гало 96, переход 96 · SSIM 0.6340 (= f64 на том же кадре)",
       "время_до_оконного_сплота_с": 191.0,
       "прогоны_03_12_с": [
         181.6,
