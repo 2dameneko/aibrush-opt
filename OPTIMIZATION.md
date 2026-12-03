@@ -55,8 +55,9 @@ Everything behind a flag; the default path stays bit-identical to the numbers be
 * **brush pool** — workers keep warmed-up brushes (`--пул-кистей K`);
 * **stroke supplier** in batches (`--поставщик=вектор`) — stages 2–4 build the stroke plan
   in 4096-point chunks instead of one Python loop per stroke: ×4 on its own time, the sheet
-  *and* the stroke journal stay bit-identical (verified on five recipes), worth ~3 % of wall
-  on thin pooled styles — the remaining host time is the engine queue, not the plan (R2/R3);
+  *and* the stroke journal stay bit-identical (21 recipes re-verified, single-sheet *and*
+  banded), worth ~3 % of wall on thin pooled styles and −2.75 % on the banded finish — the
+  remaining host time is the engine queue, not the plan;
 * **memoised** flow grid and shims;
 * **band stroke order** (`--порядок полосы`) — strokes are emitted in band order, which
   is what made single-sheet drafts usable;
@@ -94,6 +95,25 @@ but the dominant stage is a 24-channel fused K/S box where recursion does not he
 adds ~1 % and is measurable in crops (max 40/255). Built, flagged, not enabled.
 `тон_борозды` is deliberately not converted (×0.94 — it is bound by transcendentals, not
 by the float type).
+
+## Tried and rejected
+
+Measured on a quiet machine, paired A/B, discarded anyway — recorded so nobody re-pays for
+them:
+
+* **Rust stroke tail** (`R2`): the whole tail of a stroke (assemble fields → cut the film →
+  blob settling → relief → sag → level → merge → edge) moved into one Rust call with a
+  Python twin of the same lines. 47 541 strokes per pooled sheet taken by the kernel, zero
+  fallbacks, sheet and journal bit-identical; isolated stages ran ×1.85–5 faster. Wall:
+  **+0.8 %** on the pooled 2800 px draft, **+2.3 %** on a 1400 px single sheet (coverage
+  there is 100 %) — ctypes marshalling and the untouched second half of the tail eat the
+  win. Code kept in `разработка/эксперименты/r2_хвост/`, engine hooks reverted.
+* **queue depth ×4** (`+2.7 %`) and **batched task sender** (`−0.5 %`, halves host send time
+  but leaves the sheet waiting): the idle time in a dense queue is caused by dependency
+  rules, not by transport or depth — every cheap host-side measure together caps at
+  **−3.9 %**.
+* **float32 IIR blur** instead of the FIR box: correct kernel, ~1 % *slower* on the sheet,
+  visible in crops. See above.
 
 ## GPU
 
