@@ -53,7 +53,8 @@ def прогон(ид, допсреда=(), поставщик='вектор'):
         cmd += ['--поставщик', поставщик]
     env = dict(os.environ, PYTHONPATH=r'..\движок;windll_patch', PYTHONIOENCODING='utf-8')
     for к in ('KIST_ПРИБЛ', 'KIST_ПРИБЛ_МИНУС', 'KIST_GPU', 'KIST_SPAWN', 'KIST_ROVNO',
-              'KIST_RUN', 'KIST_RUN_ЯДРО', 'KIST_А3'):
+              'KIST_RUN', 'KIST_RUN_ЯДРО', 'KIST_А3', 'KIST_SPLAT_RUN', 'KIST_BATCH',
+              'KIST_NATIVE', 'KIST_NATIVE_STRICT'):
         env.pop(к, None)
     for стр in допсреда:
         к, в = стр.split('=', 1)

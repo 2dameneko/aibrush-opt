@@ -12,7 +12,7 @@
 |---|---|---|
 | `укладка._коробка` | `box_one_*` | среднее по квадрату (2r+1)² накопленными суммами |
 | `укладка._коробка_цвет` | `box_channels_*` | то же для поля (каналы, H, W) |
-| `укладка._брызги_разом` | `splat9_f64` | раскладка отсчётов ядром 3×3 на сетку вдвое мельче, для K полей; при `KIST_SPLAT_RUN=1` — `stroke_splat_run_f64` (то же окном по рамке следа, побитово равно, ×1.5–2); та же рамка кормит `tail_window` (П13: хвост мазка окном, `укладка.МАЗОК_ХВОСТ`) |
+| `укладка._брызги_разом` | `splat9_f64` | раскладка отсчётов ядром 3×3 на сетку вдвое мельче, для K полей; путь по-умолчанию — `stroke_splat_run_f64` (то же окном по рамке следа, побитово равно, ×1.5–2); та же рамка кормит `tail_window` (П13: хвост мазка окном, `укладка.МАЗОК_ХВОСТ`) |
 | `укладка._размыть` | `blur121_f64` | [1 2 1]/4 по обеим осям, `раз` проходов |
 | `краска.в_кс` | `clip_f64` + `ks_in_f64` | пигментное состояние (Кубелка–Мунк), вперёд |
 | `краска.из_кс` | `ks_mid_f64` + `clip_f64` | то же, обратно |
@@ -82,9 +82,11 @@ for _им in ('box_channels_f32', 'box_channels_f64', 'box_channels2_f32', 'box_
                          ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
                          ctypes.c_void_p]
 б.splat9_f64.restype = ctypes.c_size_t
-# П10: тот же шаг сплота окном по рамке следа (`kistbox/src/stroke_run.rs`); путь за
-# KIST_SPLAT_RUN=1 — по-умолчанию старый `splat9_f64`, золотые листы не двигаются.
-SPLAT_RUN = os.environ.get('KIST_SPLAT_RUN') == '1'
+# П10: тот же шаг сплота окном по рамке следа (`kistbox/src/stroke_run.rs`) + П13
+# (хвост мазка тем же окном). П16 (03.12): это путь по-умолчанию — листы и журналы
+# побитово те же (гейды G0/G2/G3/G5), wall −2.2…−3.9 %; старый `splat9_f64`-
+# путь остаётся по KIST_SPLAT_RUN=0.
+SPLAT_RUN = os.environ.get('KIST_SPLAT_RUN', '1') != '0'        # П16: путь по-умолчанию с 03.12
 б.stroke_splat_scratch.argtypes = [ctypes.c_size_t] * 3
 б.stroke_splat_scratch.restype = ctypes.c_size_t
 б.stroke_splat_run_f64.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
