@@ -88,6 +88,11 @@ The tell is that the *fastest* band takes ~110 s at both 472 px and 392 px: per-
 dominated by contention, not by crop width, while the total of band times grows with the band
 count. Below 10 there are too few processes to fill the 20-core machine (6 → 154 s).
 
+Because the model still assumes per-band cost scales with crop width, it is honest at 2800 px
+and **under-predicts big sheets**: three 6000×4496 renders on 04.12 measured 572 / 536 / 604 s
+against 493 / 473 / 562 predicted (+7…+16 %). The hint under the slider quotes the measured
+9–10 min, not the model's 8.2.
+
 Both finish presets (`b085_p20` and its f32 twin) ship 10 bands since 04.12; that is yet another
 different sheet and yet another golden hash. The `Bands` slider stays under Fine tuning, so the
 old 14-band cut can still be reproduced by hand.
