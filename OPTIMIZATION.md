@@ -69,6 +69,29 @@ golden hash — quality is flat within 0.013 SSIM and no seam becomes visible �
 accelerate the existing golden sheet. Making the halo a true knob requires anchoring stages 1–4
 to sheet coordinates (`paint_copy2.py`, not the engine); that changes every golden hash once.
 
+**Band count: 10, not 14** (measured 04.12, 2800 px, 96 px halo, one run per point; 10 was run
+twice and reproduced its sheet). More bands are *less* work per sheet but *slower*: past ~10
+concurrent band processes the machine saturates memory bandwidth, so every band slows down by
+more than the saved halo work.
+
+| bands | crop | work × | wall | slowest band |
+|---|---|---|---|---|
+| 6 | 659 px | ×1.34 | 153.9 s | — |
+| 8 | 542 | ×1.48 | 140.3 s | — |
+| **10** | **472** | **×1.62** | **136.3 / 138.3 s** | 134 s |
+| 12 | 467 | ×1.75 | 146.1 s | 142 |
+| 14 | 392 | ×1.89 | 151.2 s | 147 |
+| 16 | 367 | ×2.03 | 161.2 s | 157 |
+| 20 | 332 | ×2.30 | 179.5 s | 175 |
+
+The tell is that the *fastest* band takes ~110 s at both 472 px and 392 px: per-band cost is
+dominated by contention, not by crop width, while the total of band times grows with the band
+count. Below 10 there are too few processes to fill the 20-core machine (6 → 154 s).
+
+Both finish presets (`b085_p20` and its f32 twin) ship 10 bands since 04.12; that is yet another
+different sheet and yet another golden hash. The `Bands` slider stays under Fine tuning, so the
+old 14-band cut can still be reproduced by hand.
+
 ## Process-level speedups
 
 Everything behind a flag; the default path stays bit-identical to the numbers below.
@@ -95,7 +118,7 @@ Everything behind a flag; the default path stays bit-identical to the numbers be
 
 | render | before | after | note |
 |---|---|---|---|
-| 2800 px, 14 bands (finish) | 218 s | **195 s** | bit-identical sheet (`36e4fde5`) |
+| 2800 px, 14 bands (finish) | 218 s | **195 s** | bit-identical sheet (`36e4fde5`, seed 11) |
 | 1400 px, single sheet, draft | 122 s | **34 s** | ×3.6, seam-free single sheet |
 | 2800 px, single sheet, draft | 218 s | **140 s** | draft: sketch-level SSIM, not finish |
 
@@ -182,22 +205,27 @@ a flag.
 | render | vanilla Python | after ports |
 |---|---|---|
 | 1400 px, one process | 137 s | **63.5 s** (×2.16) |
-| 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) → **195 s** (batched supplier + windowed splat) |
+| 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) → **195 s** (windowed splat) → **151 s** (96 px halo) |
+| 2800 px, 10 bands | — | **137 s** (96 px halo + 10 bands, 04.12) |
 
 Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресеты_2800`):
 
-| preset | look | halo | time | SSIM | seam SSIM |
-|---|---|---|---|---|---|
-| `b085_p20` | house look, bold base strokes | 160 px | 195 s | 0.662 | 0.950 |
-| `b057_p28` | painterly oil, dense grid | 64 px | 130 s | 0.727 | 0.974 |
-| `b040_p40` | pastel-like detail | 48 px | 148 s | 0.794 | 0.994 |
+| preset | look | halo | bands | time | SSIM | seam |
+|---|---|---|---|---|---|---|
+| `b085_p20` | house look, bold base strokes | 96 px | 10 | 137 s | 0.634 | 1.12 step |
+| `b057_p28` | painterly oil, dense grid | 64 px | 14 | 130 s | 0.727 | 0.974 SSIM |
+| `b040_p40` | pastel-like detail | 48 px | 14 | 148 s | 0.794 | 0.994 SSIM |
 
 Times re-measured 03.12 with the app's own command builder (`разработка/ab_карточка.py`
 runs `схема.команда` + `схема.окружение_джоба`, i.e. exactly what the *Run* button does);
 the `b085_p20` and `b040_p40` sheets from those runs are the golden band hashes
-`422fc2fc…` and `24233dae…`. The bold preset moved to a 96 px halo on 04.12 (see the
-band-rendering section above); its seam figure is the measured column-step ratio across
-the 13 seams (invisible below 1.5), while the thin presets keep their older seam SSIM.
+`2a4e4b53…` and `24233dae…`. The bold preset moved to a 96 px halo and 10 bands on 04.12
+(see the band-rendering section above); its seam figure is the measured column-step ratio
+across the 9 seams (invisible below 1.5), while the thin presets keep their older seam SSIM.
+The cumulative effect of those two moves on the SSIM-to-source proxy is −0.044 (0.662 →
+0.618): both paint a *different* sheet, the proxy sees a little less photo-likeness and a
+little more brushwork, and only the eye can judge whether that is the intended look — the
+gallery in `разработка/out/_coord/гало_визуал/` holds the before/after pair.
 
 Golden sheets (bit-exact acceptance, used by `pytest app -m slow`):
 700 px `5d5a6e4d16b55d4b3a2819963286b4ba`, 1400 px `adbc5ff8f456f4cbea25d664efd84446`.

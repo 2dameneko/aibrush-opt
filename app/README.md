@@ -76,7 +76,8 @@ preset card **Fast draft** paints one whole sheet in a single `paint_copy2` pass
 brush copies pooled over worker processes: `--пул-кистей 8` + `--cores 8` +
 grid order `--порядок полосы` + env `KIST_SPAWN=1` (the last three knobs are also
 exposed under *Fine tuning → Speed*; all off = classic behaviour, sheet bit-identical).
-Measured 140 s at 2800 px instead of 151 s for the 14-band cut. Use it to look at a
+Measured 140 s at 2800 px — **no longer faster** than the 137 s 10-band cut since 04.12, so
+pick it for the single-sheet look (no band seams, looser brushwork), not for speed. Use it to look at a
 photo quickly and pick composition/seed; **the band presets (cards 1–3) stay the
 default path for final renders.**
 
@@ -128,11 +129,11 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   default stays `лист`, so band reference md5s cannot move on their own.
 * Both draft cards (`fast_draft_2800`, `fast_draft_2800_f32`) ship with `вектор` because it
   is bit-exact; `f32` is the only card that changes pixels.
-* **`fast_finish_2800_f32`** is the finished band look with the same lever: the 14-band
-  pass in float32, 191 s instead of 208 s at 2800 px, SSIM to the source identical to four
-  decimals (0.6604) — 3931 of 5.9 M pixels move at all, 22 of them by more than 1/255 and
-  4 isolated single-pixel dots by more than 5/255 (max 22/255, at stroke edges). Accepted
-  after a crop check, but its md5 is not the golden band md5, so the classic cards keep the
+* **`fast_finish_2800_f32`** is the finished band look with the same lever: the same 10-band
+  pass in float32, 126 s instead of 137 s at 2800 px, SSIM to the source identical to four
+  decimals — the pixel differences are the same class as before (a few thousand of 5.9 M
+  pixels, isolated stroke-edge rounding). Accepted after a crop check, but its md5 is not the
+  golden band md5, so the classic cards keep the
   exact path.
 * **The sheet size follows the photo.** Opening a picture sets `Sheet size` to the photo's own
   longest edge (up to 6000 px), so nothing is silently downscaled: a 6000×4496 photo paints

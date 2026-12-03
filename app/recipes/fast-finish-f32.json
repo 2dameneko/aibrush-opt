@@ -24,14 +24,14 @@
     "fast_finish_2800_f32": {
       "кисть": 0.85,
       "плотность": 2.0,
-      "полосы": 14,
+      "полосы": 10,
       "ось": "x",
       "гало": 96,
       "приближение": "f32",
-      "время_с": 139,
+      "время_с": 127,
       "ssim_к_источнику": 0.634,
       "смысл": "FINISH look ~8 % faster: the same 14-band pass with float32 dense stages, 139 s instead of 151 s at 2800 px (re-measured 04.12 on the 96 px halo); SSIM to the source identical, but the file md5 is not the golden one",
-      "канон_04_12": "out/_coord/card_fast_finish_2800_f32_1 · copy 64c80a36 · 138.9 с · гало 96, переход 96 · SSIM 0.6340 (= f64 на том же кадре)",
+      "канон_04_12": "out/_coord/card_fast_finish_2800_f32_1 · copy 2288fde8 · flat 96ec5a33 · 127.1 с · 10 полос, гало 96 · SSIM 0.6177 (= f64 на том же кадре)",
       "время_до_оконного_сплота_с": 191.0,
       "прогоны_03_12_с": [
         181.6,

@@ -91,6 +91,43 @@ def blur_rgb(a, s):
     return np.dstack([nd.gaussian_filter(a[..., c], s) for c in range(3)])
 
 
+
+
+# --- проба стоимости карт: KIST_PROBE_MAPS=<каталог>. Без переменной ниже не выполняется.
+_ПРОБА_КАРТ = os.environ.get('KIST_PROBE_MAPS')
+if _ПРОБА_КАРТ:
+    import atexit as _atexit
+    import json as _json
+    import time as _time
+
+    _карты = {"blur": 0.0, "flow": 0.0, "blur_n": 0, "flow_n": 0}
+    _начало = _time.perf_counter()
+    _blur0, _flow0 = blur_rgb, flow
+
+    def blur_rgb(a, s):
+        _t = _time.perf_counter()
+        r = _blur0(a, s)
+        _карты["blur"] += _time.perf_counter() - _t
+        _карты["blur_n"] += 1
+        return r
+
+    def flow(a, sigma):
+        _t = _time.perf_counter()
+        r = _flow0(a, sigma)
+        _карты["flow"] += _time.perf_counter() - _t
+        _карты["flow_n"] += 1
+        return r
+
+    def _сброс_карт():
+        try:
+            os.makedirs(_ПРОБА_КАРТ, exist_ok=True)
+            _карты["всего"] = _time.perf_counter() - _начало
+            with open(os.path.join(_ПРОБА_КАРТ, 'maps_%d.json' % os.getpid()), 'w') as _ф:
+                _json.dump(_карты, _ф)
+        except OSError:
+            pass
+
+    _atexit.register(_сброс_карт)
 def okr(v, max_):
     """Индекс пикселя поля по координате: те же целые, что `np.clip(np.round(v).astype(int), 0, max_)`
     (оба округляют к ближайшему чётному), но питоном: на скалярной выборке из поля это ~20 раз быстрее

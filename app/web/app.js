@@ -44,7 +44,7 @@ const ПРЕСЕТЫ_EN = {
   b085_p20: {имя: 'Classic oil', note: 'Bold base strokes, full coverage — the house look'},
   b057_p28: {имя: 'Fine brush', note: 'Thin strokes, dense grid — painterly oil'},
   b040_p40: {имя: 'Pastel detail', note: 'Finest strokes, maximum clarity, pastel-like texture'},
-  fast_draft_2800: {имя: 'Fast draft', note: 'DRAFT / PREVIEW ONLY — same brush as Classic oil, painted by a pool of 8 spawn workers in ~150 s: faster, looser brushwork, NOT the finished look; render finals with the band presets'},
+  fast_draft_2800: {имя: 'Draft look (one sheet)', note: 'DRAFT / PREVIEW ONLY — same brush as Classic oil, painted in one pass by a pool of 8 spawn workers (~140 s): looser brushwork and no band seams; since 04.12 it is NOT faster than the 10-band finish (137 s), so pick it for the look, not for speed'},
 };
 
 let схема = null;

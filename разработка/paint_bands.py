@@ -84,6 +84,16 @@ def красить_полосу(job):
     with в_мм(h.px_на_мм):
         с_светом = в_16(из_линейного(h._картинка(True, None, (0, 0, W, H), 0.0, None, полосами=False)))
         плоский = в_16(из_линейного(h._картинка(False, None, (0, 0, W, H), 0.0, None, полосами=False)))
+    if os.environ.get('KIST_PROBE_MAPS'):
+        try:                      # замер стоимости карт: сброс здесь, а не в atexit
+            import json as _json
+            _д = dict(getattr(pc, '_карты', {}))
+            _д.update(полоса=time.time() - t0, номер=номер, кроп_w=W, кроп_h=H)
+            with open(os.path.join(os.environ['KIST_PROBE_MAPS'],
+                                   'band_%d.json' % номер), 'w') as _ф:
+                _json.dump(_д, _ф)
+        except OSError:
+            pass
     return номер, с_светом, плоский, time.time() - t0
 
 
