@@ -118,12 +118,12 @@ preview cache key, so a tile painted under them never masquerades as a classic o
 * **Stroke supplier** (`Поставщик мазков`, `лист`/`вектор`) → the CLI argument
   `--поставщик вектор` of both pipelines (an argument, not an env variable). The stroke
   plan of stages 2–4 is built in batches: **the sheet and the run journal stay
-  bit-identical** — re-verified on 21 recipes (single-sheet *and* banded, 14 band journals
-  byte-identical, 138 MB), and pooled thin styles get ~4 % faster (measured −4.3 %). On the
-  coarse banded finish a paired re-check (03.12, 2800 px / 14 bands) showed no measurable
-  difference (+1.4 % by minima, −0.9 % by median), so this is a thin-style lever, not a
-  finish one. Since 03.12 the band pipeline accepts the flag too; the default stays `лист`,
-  so band reference md5s cannot move on their own.
+  bit-identical** — re-verified twice on 21 recipes (single-sheet *and* banded, 14 band
+  journals byte-identical, 138 MB). Its wall effect depends on the recipe and the machine
+  load: −3.9 % and −3.4 % on two days for the pooled multichunk style, −4.3 % and −0.8 % for
+  a thin single-sheet style, nothing measurable on the coarse banded finish (+1.4 % / −0.9 %
+  paired). Free, but not a promise. Since 03.12 the band pipeline accepts the flag too; the
+  default stays `лист`, so band reference md5s cannot move on their own.
 * Both draft cards (`fast_draft_2800`, `fast_draft_2800_f32`) ship with `вектор` because it
   is bit-exact; `f32` is the only card that changes pixels.
 * **`fast_finish_2800_f32`** is the finished band look with the same lever: the 14-band

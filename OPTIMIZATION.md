@@ -55,11 +55,13 @@ Everything behind a flag; the default path stays bit-identical to the numbers be
 * **brush pool** — workers keep warmed-up brushes (`--пул-кистей K`);
 * **stroke supplier** in batches (`--поставщик=вектор`) — stages 2–4 build the stroke plan
   in 4096-point chunks instead of one Python loop per stroke: ×4 on its own time, the sheet
-  *and* the stroke journal stay bit-identical (21 recipes re-verified, single-sheet *and*
-  banded). Worth ~4 % of wall on thin pooled styles (thin b040 −4.3 %, multichunk −3.9 %);
-  on the coarse banded finish a paired re-check (03.12) found no measurable gain (+1.4 % by
-  minima, −0.9 % by median, sheet bit-identical both ways) — it is a thin-style lever, not a
-  finish one. The remaining host time is the engine queue, not the plan;
+  *and* the stroke journal stay bit-identical (21 recipes re-verified twice, single-sheet
+  *and* banded, including after the windowed splat became the default). Its wall effect is
+  recipe- and load-dependent: the pooled multichunk style measured −3.9 % and −3.4 % on two
+  days (consistent), a thin single-sheet style −4.3 % once and −0.8 % on a re-run, and on the
+  coarse banded finish a paired check found no measurable gain (+1.4 % by minima, −0.9 % by
+  median). Treat it as free but not a promise; the remaining host time is the engine queue,
+  not the plan;
 * **memoised** flow grid and shims;
 * **band stroke order** (`--порядок полосы`) — strokes are emitted in band order, which
   is what made single-sheet drafts usable;
