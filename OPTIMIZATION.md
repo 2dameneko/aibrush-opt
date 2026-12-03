@@ -149,9 +149,14 @@ Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресет
 
 | preset | look | halo | time | SSIM | seam SSIM |
 |---|---|---|---|---|---|
-| `b085_p20` | house look, bold base strokes | 160 px | 218 s | 0.662 | 0.950 |
-| `b057_p28` | painterly oil, dense grid | 64 px | 142 s | 0.727 | 0.974 |
-| `b040_p40` | pastel-like detail | 48 px | 162 s | 0.794 | 0.994 |
+| `b085_p20` | house look, bold base strokes | 160 px | 195 s | 0.662 | 0.950 |
+| `b057_p28` | painterly oil, dense grid | 64 px | 130 s | 0.727 | 0.974 |
+| `b040_p40` | pastel-like detail | 48 px | 148 s | 0.794 | 0.994 |
+
+Times re-measured 03.12 with the app's own command builder (`разработка/ab_карточка.py`
+runs `схема.команда` + `схема.окружение_джоба`, i.e. exactly what the *Run* button does);
+the `b085_p20` and `b040_p40` sheets from those runs are the golden band hashes
+`36e4fde5…` and `24233dae…`.
 
 Golden sheets (bit-exact acceptance, used by `pytest app -m slow`):
 700 px `5d5a6e4d16b55d4b3a2819963286b4ba`, 1400 px `adbc5ff8f456f4cbea25d664efd84446`.
@@ -173,8 +178,8 @@ python гейты.py              # acceptance gates, includes a full sheet
 cargo build --release        # rebuild the kernel inside kistbox/ first if you edit Rust
 ```
 
-Timing discipline: give a probe a timeout of ~3× its expected runtime (700 px ≈ 20 s,
-1400 px ≈ 65 s, 2800 bands ≈ 215 s) and treat a run that takes 2× its baseline as a bug
+Timing discipline: give a probe a timeout of ~3× its expected runtime (700 px ≈ 17 s,
+1400 px ≈ 60 s, 2800 bands ≈ 195 s) and treat a run that takes 2× its baseline as a bug
 report, not noise.
 
 Versions matter: golden renders were taken with numpy 2.2.6 (its OpenBLAS reduction
