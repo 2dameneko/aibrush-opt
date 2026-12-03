@@ -47,6 +47,27 @@ A sheet can be cut into N parallel bands with a `halo` overlap and painted by se
 processes. The halo must exceed the brush reach (`--кисть` multiplies absolute pixels),
 otherwise fine detail is wiped near every seam; `разработка/гейты.py` checks seam quality.
 
+**Halo is part of the recipe's identity, not a speed knob** (measured 04.12, 2800 px / 14 bands).
+The stroke plan is computed from the band *crop*, not from sheet coordinates — the underpaint
+runs "long passes across the sheet" from the canvas width, so changing the halo re-lays the
+whole plan of every band. Any halo below the recipe value paints a *different picture*: 99.9 %
+of pixels change (seam rows included, max Δ 206), while the seam itself stays invisible. What
+the halo does buy is wall, almost linearly with crop area:
+
+| halo | crop | work multiplier | wall | SSIM to source | worst seam step |
+|---|---|---|---|---|---|
+| 160 | 520 px | ×2.49 | 210.7 s | 0.6087 | 1.00 |
+| 120 | 440 | ×2.11 | 172.1 s (−18 %) | 0.6144 | 0.93 |
+| 96 | 392 | ×1.89 | 149.4 s (−29 %) | 0.6127 | 0.93 |
+| 80 | 360 | ×1.74 | 140.9 s (−33 %) | 0.6086 | 0.93 |
+| 48 | 296 | ×1.45 | 114.1 s (−46 %) | 0.6017 | 0.95 |
+
+So the 160 px halo of the bold preset (`brush reach 73 px`, ×2.19 margin) is an outlier next
+to the thin presets (54/64 and 29/48). Cutting it is a legitimate *new preset* with its own
+golden hash — quality is flat within 0.013 SSIM and no seam becomes visible — but it cannot
+accelerate the existing golden sheet. Making the halo a true knob requires anchoring stages 1–4
+to sheet coordinates (`paint_copy2.py`, not the engine); that changes every golden hash once.
+
 ## Process-level speedups
 
 Everything behind a flag; the default path stays bit-identical to the numbers below.
@@ -141,6 +162,19 @@ eats the win (one stage offloaded = ×1.05 wall), and the architecture has to be
 CUDA-context owner process (14 band processes with 14 contexts serialise in the driver).
 On this board the lower slots negotiate **x1**, so both 3090s and the 4090 capped at
 1.5 GB/s and the verdict was NO-GO until the link is fixed.
+
+The per-call branch is now closed on the boot card with clean pairs (04.12, quiet machine,
+alternating default/GPU twice, link sampled every 0.9 s): 1400 px single sheet **+20.4 %**
+wall, 2800 px banded finish **−0.5 %** by minima (−1.5 % by median, i.e. nothing), and the
+banded GPU sheet is not even reproducible — two runs with identical inputs produced two
+different sheets (`19e9160a` vs `602afbe4`), while the single-sheet path was repeatable.
+The client's own counters explain it: 12 418 dense-stage calls, 1108 on the device (9 %),
+**72.5 s of waiting for the card against 17.1 s of CPU kernel time saved**. The link was
+x16 under load (gen 4 in 47 samples, gen 1–2 while idle), so the bus is not the limit — the
+granularity is: bands chop each dense window below the "don't bother" threshold, so on the
+2800 px finish only 18–25 of 2 000–2 900 calls ever leave the CPU. What survives is the
+resident design (frame and planner inside one owner process), which is a separate mode, not
+a flag.
 
 ## Numbers (median, this machine)
 
