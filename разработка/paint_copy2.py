@@ -315,7 +315,15 @@ def stage_1(h, src, rng, W, H, pool=None):
         if len(path) > 1:
             path[:, 1] += (rng.random(len(path)) - 0.5) * 30
             mid = path[len(path) // 2]
-            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.02, 0.015)
+            if _ЦВЕТ_ПУТЬ and len(path) > 2:
+                _ш = max(1, len(path) // 9)
+                _pp = path[::_ш][:10]
+                _ii = np.array([okr(p[1], H - 1) for p in _pp])
+                _jj = np.array([okr(p[0], W - 1) for p in _pp])
+                _цвет = np.median(col[_ii, _jj], axis=0)
+            else:
+                _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+            c = тон_скаляр(_цвет, rng, 0.02, 0.015)
             lay(h, k, path, tuple(c), rng, 0.7, 'подмалёвок', 0.5, 0.5, 'подмалёвок')
             k.вытереть()
         y += сдвиг_у + rng.random() * пролёт
@@ -341,16 +349,54 @@ def stage_2(h, src, rng, W, H, pool=None):
         L = int(4 + 3 * (1 - m_))
         path = streamline(ang, xs, ys, step, L, rng, 1.0 if rng.random() < 0.5 else -1.0)
         mid = path[len(path) // 2]
-        c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng)
+        if _ЦВЕТ_ПУТЬ and len(path) > 2:
+            _ш = max(1, len(path) // 9)
+            _pp = path[::_ш][:10]
+            _ii = np.array([okr(p[1], H - 1) for p in _pp])
+            _jj = np.array([okr(p[0], W - 1) for p in _pp])
+            _цвет = np.median(col[_ii, _jj], axis=0)
+        else:
+            _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+        c = тон_скаляр(_цвет, rng)
         lay(h, br, path, tuple(c), rng, 0.6 + 0.15 * c_, 'массы', 0.4, 0.2, 'массы')
     return None
 
 
+# «Растрёпанная» кладёт ворс пучками: `просветы` — доля ширины без волоса, `сухость` —
+# Цвет мазка: радиус блюра исходника, с которого берётся цвет. Должен быть не уже
+# самого мазка, иначе один тёмный пиксель красит весь штрих (на коже — «грязь»).
+_БЛЮР_ЦВЕТ_3 = float(os.environ.get('KIST_БЛЮР_ЦВЕТ_3', '2.0'))
+_БЛЮР_ЦВЕТ_4 = float(os.environ.get('KIST_БЛЮР_ЦВЕТ_4', '1.0'))
+# Порог «тёмного выброса» в цвете мазка, уровней 0..255 (0 — выключено): KIST_ЦВЕТ_КЛЭМП.
+_КЛЭМП = float(os.environ.get('KIST_ЦВЕТ_КЛЭМП', '0'))
+# Цвет мазка медианой вдоль пути (1) вместо одной средней точки (0): KIST_ЦВЕТ_ПУТЬ.
+_ЦВЕТ_ПУТЬ = os.environ.get('KIST_ЦВЕТ_ПУТЬ', '0') not in ('0', '', 'нет')
+
+
+def _цвет_без_выбросов(col, фон):
+    """Пиксели, темнее локального фона больше чем на _КЛЭМП, берут цвет фона."""
+    if _КЛЭМП <= 0:
+        return col
+    д = фон.mean(2) - col.mean(2)
+    return np.where((д > _КЛЭМП / 255.0)[..., None], фон, col)
+
+
+# насколько ворс не касается холста. На мелкой кисти и плотности 4 просветы читаются как
+# грязь, поэтому выводим их в среду для опытов: KIST_ПРОСВЕТЫ (0..0.9), KIST_СУХОСТЬ (0..1).
+_ПРОСВЕТЫ = float(os.environ.get('KIST_ПРОСВЕТЫ', '0.35'))
+_СУХОСТЬ = float(os.environ.get('KIST_СУХОСТЬ', '0.1'))
+# «клочки» — насколько пряди живут врозь (щели между пучками): KIST_КЛОЧКИ (0..1),
+# пусто — как в пресете. Опыт против крапин: щели показывают нижний слой.
+_КЛОЧКИ = os.environ.get('KIST_КЛОЧКИ')
+_ЗАМЕНА_КЛОЧКИ = {'клочки': float(_КЛОЧКИ)} if _КЛОЧКИ else {}
+
+
 def stage_3(h, src, rng, W, H, pool=None):
     """Письмо по деталям: мелкие ходы по току мелкого масштаба, только где согласованность или сила велики."""
-    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9) for w in (23, 20, 17, 15)]
-    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0)
-    col = blur_rgb(src, 2.0)
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9, **_ЗАМЕНА_КЛОЧКИ) for w in (23, 20, 17, 15)]
+    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0, просветы=_ПРОСВЕТЫ, сухость=_СУХОСТЬ, **_ЗАМЕНА_КЛОЧКИ)
+    col = blur_rgb(src, _БЛЮР_ЦВЕТ_3)
+    col = _цвет_без_выбросов(col, blur_rgb(src, 6.0))
     ang, coh, mag = flow(src, 2.0)
     разброс = пл(40.0)                    # те же числа, вынесены из цикла
     шагx = пл(22.0)
@@ -365,7 +411,15 @@ def stage_3(h, src, rng, W, H, pool=None):
                 br = pool.взять(br, xs, ys)   # --пул-кистей: копия этой кисти для этой ячейки
             path = streamline(ang, xs, ys, шагx, int(3 + 3 * c_), rng, 1.0 if rng.random() < 0.5 else -1.0)
             mid = path[len(path) // 2]
-            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.03, 0.02)
+            if _ЦВЕТ_ПУТЬ and len(path) > 2:
+                _ш = max(1, len(path) // 9)
+                _pp = path[::_ш][:10]
+                _ii = np.array([okr(p[1], H - 1) for p in _pp])
+                _jj = np.array([okr(p[0], W - 1) for p in _pp])
+                _цвет = np.median(col[_ii, _jj], axis=0)
+            else:
+                _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+            c = тон_скаляр(_цвет, rng, 0.03, 0.02)
             lay(h, br, path, tuple(c), rng, 0.55 + 0.2 * c_, 'письмо', 0.32, None, 'письмо')
             n += 1
     return n
@@ -375,7 +429,8 @@ def stage_4(h, src, rng, W, H, pool=None):
     """Акценты: тёмные контуры и света — узкая плоская и лайнер, короткие ходы по краю."""
     narrow = Кисть.из_файла(PRESET('плоская_узкая'), ширина=кш(11), разброс_тона=0.8)
     liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
-    col = blur_rgb(src, 1.0)
+    col = blur_rgb(src, _БЛЮР_ЦВЕТ_4)
+    col = _цвет_без_выбросов(col, blur_rgb(src, 3.0))
     ang, coh, mag = flow(src, 1.5)
     L = src.mean(2)
     dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
@@ -397,7 +452,15 @@ def stage_4(h, src, rng, W, H, pool=None):
             path = streamline(ang, xs, ys, шагx, int(2 + 4 * rng.random()), rng,
                               1.0 if rng.random() < 0.5 else -1.0)
             mid = path[len(path) // 2]
-            c = тон_скаляр(col[okr(mid[1], H - 1), okr(mid[0], W - 1)], rng, 0.02, 0.012)
+            if _ЦВЕТ_ПУТЬ and len(path) > 2:
+                _ш = max(1, len(path) // 9)
+                _pp = path[::_ш][:10]
+                _ii = np.array([okr(p[1], H - 1) for p in _pp])
+                _jj = np.array([okr(p[0], W - 1) for p in _pp])
+                _цвет = np.median(col[_ii, _jj], axis=0)
+            else:
+                _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+            c = тон_скаляр(_цвет, rng, 0.02, 0.012)
             lay(h, br, path, tuple(c), rng, 0.72, 'акценты', 0.5, 0.35, 'акценты')
             n += 1
     return n
@@ -434,9 +497,10 @@ def stage_3в(h, src, rng, W, H, pool=None):
     """Письмо — пачками. Setup побитово = stage_3."""
     import types
     import поставщик
-    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9) for w in (23, 20, 17, 15)]
-    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0)
-    col = blur_rgb(src, 2.0)
+    rnds = [Кисть.из_файла(PRESET('круглая'), ширина=кш(w), разброс_тона=0.9, **_ЗАМЕНА_КЛОЧКИ) for w in (23, 20, 17, 15)]
+    shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0, просветы=_ПРОСВЕТЫ, сухость=_СУХОСТЬ, **_ЗАМЕНА_КЛОЧКИ)
+    col = blur_rgb(src, _БЛЮР_ЦВЕТ_3)
+    col = _цвет_без_выбросов(col, blur_rgb(src, 6.0))
     ang, coh, mag = flow(src, 2.0)
     bx, by = поставщик.сетка(W, H, 26.0, пл(30), пл(26), ПОРЯДОК, ПОЛОС)
     cfg = types.SimpleNamespace(
@@ -459,7 +523,8 @@ def stage_4в(h, src, rng, W, H, pool=None):
     import поставщик
     narrow = Кисть.из_файла(PRESET('плоская_узкая'), ширина=кш(11), разброс_тона=0.8)
     liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
-    col = blur_rgb(src, 1.0)
+    col = blur_rgb(src, _БЛЮР_ЦВЕТ_4)
+    col = _цвет_без_выбросов(col, blur_rgb(src, 3.0))
     ang, coh, mag = flow(src, 1.5)
     L = src.mean(2)
     dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)

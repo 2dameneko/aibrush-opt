@@ -26,6 +26,16 @@ def главное():
     а.add_argument('--dark', type=float, default=18.0, help='насколько темнее локальной медианы')
     а.add_argument('--max-px', type=int, default=16, help='макс площадь крапины, px')
     а.add_argument('--окно', type=int, default=9, help='окно локальной медианы, px')
+    а.add_argument('--элонгация', type=float, default=0.0,
+                   help='не трогать блобы вытянутее этого (0 = выключено; 2.0 хранит ресницы)')
+    а.add_argument('--отсечь_прицепленные', type=float, default=0.0,
+                   help='не трогать блоб, если он часть тёмной компоненты больше его в N раз '
+                        '(0 = выключено; 1.5 хранит края мазков и ресницы)')
+    а.add_argument('--мин-база', type=float, default=0.0,
+                   help='чистить только там, где локальная медиана ярче этого '
+                        '(0 = везде; 150 = кожа и светлые зоны, тёмное не трогаем)')
+    а.add_argument('--структ-порог', type=float, default=6.0,
+                   help='порог «широкой» тёмной маски для проверки прицепленности')
     о = а.parse_args()
 
     im = Image.open(о.src).convert('RGB')
@@ -33,12 +43,36 @@ def главное():
     L = a.astype(np.float32).mean(2)
     база = nd.median_filter(L, size=о.окно, mode='nearest')
     маска = (база - L) > о.dark
+    if о.мин_база > 0:
+        маска &= база > о.мин_база
     метки, n = nd.label(маска)
     if n:
         площ = np.bincount(метки.ravel())
-        берём = (площ >= 1) & (площ <= о.max_px)
-        берём[0] = False
-        целим = np.isin(метки, np.where(берём)[0])
+        берём = np.zeros(площ.size, bool)
+        обj = nd.find_objects(метки)
+        for i in range(1, n + 1):
+            if not (1 <= площ[i] <= о.max_px):
+                continue
+            if о.элонгация and обj[i - 1] is not None:
+                с = обj[i - 1]
+                h = с[0].stop - с[0].start
+                w = с[1].stop - с[1].start
+                if max(h, w) / max(1, min(h, w)) > о.элонгация:
+                    continue
+            берём[i] = True
+        if о.отсечь_прицепленные > 0:
+            широкая = L < база - о.структ_порог
+            шир_мет, _ = nd.label(широкая)
+            ш_площ = np.bincount(шир_мет.ravel())
+            # компонента широкой маски под каждым кандидатом — один проход ndimage
+            idx = np.where(берём)[0]
+            if len(idx):
+                s = nd.maximum(шир_мет, метки, index=idx)
+                s = np.atleast_1d(s)
+                прицеп = np.array([ш_площ[int(x)] if x else 0 for x in s], dtype=np.float64)
+                снять = прицеп > о.отсечь_прицепленные * площ[idx] + 2
+                берём[idx[снять]] = False
+        целим = берём[метки]
     else:
         целим = np.zeros_like(маска)
 
