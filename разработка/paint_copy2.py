@@ -324,6 +324,23 @@ def stage_1(h, src, rng, W, H, pool=None):
             else:
                 _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
             c = тон_скаляр(_цвет, rng, 0.02, 0.015)
+            if locals().get("коль") is not None:
+                _шк = max(1, len(path) // 6)
+                _пк = path[::_шк][:7]
+                _доля = float(np.mean([коль[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _пк]))
+                if _доля > _КОЛЬЦО:
+                    _КОЛЬЦО_СК.append(_доля)
+                    if _КОЛЬЦО_РЕЖИМ == 'цвет':
+                        _цвет = окр[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+                        c = тон_скаляр(_цвет, rng, 0.02, 0.015)
+                    else:
+                        continue
+            if _НЕ_ГРЯЗЬ and locals().get('фон') is not None:
+                _ш = max(1, len(path) // 8)
+                _pp = path[::_ш][:9]
+                _ф = np.array([фон[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _pp])
+                if float(_ф.mean()) * 255.0 - float(np.asarray(c).mean()) > _НЕ_ГРЯЗЬ:
+                    continue
             lay(h, k, path, tuple(c), rng, 0.7, 'подмалёвок', 0.5, 0.5, 'подмалёвок')
             k.вытереть()
         y += сдвиг_у + rng.random() * пролёт
@@ -358,6 +375,19 @@ def stage_2(h, src, rng, W, H, pool=None):
         else:
             _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
         c = тон_скаляр(_цвет, rng)
+        if locals().get("коль") is not None:
+            _шк = max(1, len(path) // 6)
+            _пк = path[::_шк][:7]
+            _доля = float(np.mean([коль[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _пк]))
+            if _доля > _КОЛЬЦО:
+                _КОЛЬЦО_СК.append(_доля)
+                continue
+        if _НЕ_ГРЯЗЬ and locals().get('фон') is not None:
+            _ш = max(1, len(path) // 8)
+            _pp = path[::_ш][:9]
+            _ф = np.array([фон[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _pp])
+            if float(_ф.mean()) * 255.0 - float(np.asarray(c).mean()) > _НЕ_ГРЯЗЬ:
+                continue
         lay(h, br, path, tuple(c), rng, 0.6 + 0.15 * c_, 'массы', 0.4, 0.2, 'массы')
     return None
 
@@ -372,6 +402,23 @@ _КЛЭМП = float(os.environ.get('KIST_ЦВЕТ_КЛЭМП', '0'))
 # Цвет мазка медианой вдоль пути (1) вместо одной средней точки (0): KIST_ЦВЕТ_ПУТЬ.
 _ЦВЕТ_ПУТЬ = os.environ.get('KIST_ЦВЕТ_ПУТЬ', '0') not in ('0', '', 'нет')
 
+
+# Порог «тёмное на светлом»: мазок пропускается, если фон вдоль пути светлее цвета
+# мазка больше чем на столько уровней (0 — выключено). KIST_НЕ_ГРЯЗЬ.
+_НЕ_ГРЯЗЬ = float(os.environ.get('KIST_НЕ_ГРЯЗЬ', '0'))
+
+# «Светлое кольцо»: мазок пропускается, если доля ярких пикселей в окне вокруг него
+# больше порога — это тёмная крапина на светлой коже. KIST_КОЛЬЦО (0 — выключено).
+# KIST_КОЛЬЦО_R — окно оценки, px; KIST_КОЛЬЦО_ЯРКИЙ — порог «яркого» (0..1).
+_КОЛЬЦО = float(os.environ.get('KIST_КОЛЬЦО', '0'))
+_КОЛЬЦО_РЕЖИМ = os.environ.get('KIST_КОЛЬЦО_РЕЖИМ', 'пропуск')  # | 'цвет'
+_КОЛЬЦО_R = int(os.environ.get('KIST_КОЛЬЦО_R', '19'))
+_КОЛЬЦО_ЯРКИЙ = float(os.environ.get('KIST_КОЛЬЦО_ЯРКИЙ', '0.58'))
+_КОЛЬЦО_СК = []
+if _КОЛЬЦО:
+    import atexit
+    atexit.register(lambda: open(os.environ.get('KIST_КОЛЬЦО_ЛОГ', 'кольцо_склад.txt'), 'a')
+                    .write('%d\n' % len(_КОЛЬЦО_СК)))
 
 def _цвет_без_выбросов(col, фон):
     """Пиксели, темнее локального фона больше чем на _КЛЭМП, берут цвет фона."""
@@ -397,6 +444,11 @@ def stage_3(h, src, rng, W, H, pool=None):
     shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0, просветы=_ПРОСВЕТЫ, сухость=_СУХОСТЬ, **_ЗАМЕНА_КЛОЧКИ)
     col = blur_rgb(src, _БЛЮР_ЦВЕТ_3)
     col = _цвет_без_выбросов(col, blur_rgb(src, 6.0))
+    коль = (nd.uniform_filter((src.mean(2) > _КОЛЬЦО_ЯРКИЙ).astype(np.float32),
+                                size=_КОЛЬЦО_R, mode='nearest') if _КОЛЬЦО else None)
+    окр = (blur_rgb(src, _КОЛЬЦО_R / 2.0)
+                 if (_КОЛЬЦО and _КОЛЬЦО_РЕЖИМ == 'цвет') else None)
+    фон = blur_rgb(src, 6.0) if _НЕ_ГРЯЗЬ else None
     ang, coh, mag = flow(src, 2.0)
     разброс = пл(40.0)                    # те же числа, вынесены из цикла
     шагx = пл(22.0)
@@ -420,6 +472,23 @@ def stage_3(h, src, rng, W, H, pool=None):
             else:
                 _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
             c = тон_скаляр(_цвет, rng, 0.03, 0.02)
+            if locals().get("коль") is not None:
+                _шк = max(1, len(path) // 6)
+                _пк = path[::_шк][:7]
+                _доля = float(np.mean([коль[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _пк]))
+                if _доля > _КОЛЬЦО:
+                    _КОЛЬЦО_СК.append(_доля)
+                    if _КОЛЬЦО_РЕЖИМ == 'цвет':
+                        _цвет = окр[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+                        c = тон_скаляр(_цвет, rng, 0.03, 0.02)
+                    else:
+                        continue
+            if _НЕ_ГРЯЗЬ and locals().get('фон') is not None:
+                _ш = max(1, len(path) // 8)
+                _pp = path[::_ш][:9]
+                _ф = np.array([фон[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _pp])
+                if float(_ф.mean()) * 255.0 - float(np.asarray(c).mean()) > _НЕ_ГРЯЗЬ:
+                    continue
             lay(h, br, path, tuple(c), rng, 0.55 + 0.2 * c_, 'письмо', 0.32, None, 'письмо')
             n += 1
     return n
@@ -431,6 +500,11 @@ def stage_4(h, src, rng, W, H, pool=None):
     liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
     col = blur_rgb(src, _БЛЮР_ЦВЕТ_4)
     col = _цвет_без_выбросов(col, blur_rgb(src, 3.0))
+    коль = (nd.uniform_filter((src.mean(2) > _КОЛЬЦО_ЯРКИЙ).astype(np.float32),
+                                size=_КОЛЬЦО_R, mode='nearest') if _КОЛЬЦО else None)
+    окр = (blur_rgb(src, _КОЛЬЦО_R / 2.0)
+                 if (_КОЛЬЦО and _КОЛЬЦО_РЕЖИМ == 'цвет') else None)
+    фон = blur_rgb(src, 3.0) if _НЕ_ГРЯЗЬ else None
     ang, coh, mag = flow(src, 1.5)
     L = src.mean(2)
     dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
@@ -461,6 +535,23 @@ def stage_4(h, src, rng, W, H, pool=None):
             else:
                 _цвет = col[okr(mid[1], H - 1), okr(mid[0], W - 1)]
             c = тон_скаляр(_цвет, rng, 0.02, 0.012)
+            if locals().get("коль") is not None:
+                _шк = max(1, len(path) // 6)
+                _пк = path[::_шк][:7]
+                _доля = float(np.mean([коль[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _пк]))
+                if _доля > _КОЛЬЦО:
+                    _КОЛЬЦО_СК.append(_доля)
+                    if _КОЛЬЦО_РЕЖИМ == 'цвет':
+                        _цвет = окр[okr(mid[1], H - 1), okr(mid[0], W - 1)]
+                        c = тон_скаляр(_цвет, rng, 0.02, 0.012)
+                    else:
+                        continue
+            if _НЕ_ГРЯЗЬ and locals().get('фон') is not None:
+                _ш = max(1, len(path) // 8)
+                _pp = path[::_ш][:9]
+                _ф = np.array([фон[okr(p[1], H - 1), okr(p[0], W - 1)] for p in _pp])
+                if float(_ф.mean()) * 255.0 - float(np.asarray(c).mean()) > _НЕ_ГРЯЗЬ:
+                    continue
             lay(h, br, path, tuple(c), rng, 0.72, 'акценты', 0.5, 0.35, 'акценты')
             n += 1
     return n
@@ -501,6 +592,11 @@ def stage_3в(h, src, rng, W, H, pool=None):
     shag = Кисть.из_файла(PRESET('растрёпанная'), ширина=кш(26), разброс_тона=1.0, просветы=_ПРОСВЕТЫ, сухость=_СУХОСТЬ, **_ЗАМЕНА_КЛОЧКИ)
     col = blur_rgb(src, _БЛЮР_ЦВЕТ_3)
     col = _цвет_без_выбросов(col, blur_rgb(src, 6.0))
+    коль = (nd.uniform_filter((src.mean(2) > _КОЛЬЦО_ЯРКИЙ).astype(np.float32),
+                                size=_КОЛЬЦО_R, mode='nearest') if _КОЛЬЦО else None)
+    окр = (blur_rgb(src, _КОЛЬЦО_R / 2.0)
+                 if (_КОЛЬЦО and _КОЛЬЦО_РЕЖИМ == 'цвет') else None)
+    фон = blur_rgb(src, 6.0) if _НЕ_ГРЯЗЬ else None
     ang, coh, mag = flow(src, 2.0)
     bx, by = поставщик.сетка(W, H, 26.0, пл(30), пл(26), ПОРЯДОК, ПОЛОС)
     cfg = types.SimpleNamespace(
@@ -525,6 +621,11 @@ def stage_4в(h, src, rng, W, H, pool=None):
     liner = Кисть.из_файла(PRESET('лайнер'), ширина=кш(7), разброс_тона=0.6)
     col = blur_rgb(src, _БЛЮР_ЦВЕТ_4)
     col = _цвет_без_выбросов(col, blur_rgb(src, 3.0))
+    коль = (nd.uniform_filter((src.mean(2) > _КОЛЬЦО_ЯРКИЙ).astype(np.float32),
+                                size=_КОЛЬЦО_R, mode='nearest') if _КОЛЬЦО else None)
+    окр = (blur_rgb(src, _КОЛЬЦО_R / 2.0)
+                 if (_КОЛЬЦО and _КОЛЬЦО_РЕЖИМ == 'цвет') else None)
+    фон = blur_rgb(src, 3.0) if _НЕ_ГРЯЗЬ else None
     ang, coh, mag = flow(src, 1.5)
     L = src.mean(2)
     dark = nd.binary_dilation((L - nd.uniform_filter(L, 25)) < -0.05, iterations=2)
