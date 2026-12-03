@@ -90,8 +90,10 @@ count. Below 10 there are too few processes to fill the 20-core machine (6 → 1
 
 Because the model still assumes per-band cost scales with crop width, it is honest at 2800 px
 and **under-predicts big sheets**: three 6000×4496 renders on 04.12 measured 572 / 536 / 604 s
-against 493 / 473 / 562 predicted (+7…+16 %). The hint under the slider quotes the measured
-9–10 min, not the model's 8.2.
+against 493 / 473 / 562 predicted (+7…+16 %), and the same source resized to height 2880
+(sheet 3843 px) measured 270.9 / 253.0 / 272.3 s against 230 / 219 / 254 predicted
+(+7…+18 %). Two independent large sides, one sign — the formula is a lower bound above 2800 px.
+The hint under the slider quotes the measured 9–10 min for 6000, not the model's 8.2.
 
 Both finish presets (`b085_p20` and its f32 twin) ship 10 bands since 04.12; that is yet another
 different sheet and yet another golden hash. The `Bands` slider stays under Fine tuning, so the
