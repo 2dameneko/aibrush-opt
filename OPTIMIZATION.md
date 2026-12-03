@@ -247,10 +247,11 @@ with the guard and one right after it with `--кольцо 0`, 2800 px cards):
 | `b057_p28` | 115.5 s | 129.6 s | −10.9 % | 0.6488 | 0.7271 |
 | `b040_p40` | 126.5 s | 146.2 s | −13.5 % | 0.7259 | 0.7936 |
 
-The thinner the brush (more strokes per sheet), the more the guard saves. The proxy counts a removed speck as
-lost photo structure — it was sampled off the photo, after all; the eye counts it as removed
-dirt. Both figures are in the preset cards. The `--кольцо 0` runs of this control hashed
-byte-identical to the pre-guard canon sheets (`b085_p20`: `2a4e4b53…`), which is the rollback guarantee in practice.
+The thinner the brush (more strokes per sheet), the more the guard saves. The proxy counts
+a removed speck as lost photo structure — it was sampled off the photo, after all; the eye
+counts it as removed dirt. Both figures are in the preset cards. The `--кольцо 0` runs of
+this control hashed byte-identical to the pre-guard canon sheets (`b085_p20`: `2a4e4b53…`),
+which is the rollback guarantee in practice.
 
 One consequence for the batched stroke supplier: the skip happens before the brush pulls
 its random numbers, so the rng stream shifts and `--поставщик=вектор` no longer paints the
