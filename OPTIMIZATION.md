@@ -56,8 +56,10 @@ Everything behind a flag; the default path stays bit-identical to the numbers be
 * **stroke supplier** in batches (`--поставщик=вектор`) — stages 2–4 build the stroke plan
   in 4096-point chunks instead of one Python loop per stroke: ×4 on its own time, the sheet
   *and* the stroke journal stay bit-identical (21 recipes re-verified, single-sheet *and*
-  banded), worth ~3 % of wall on thin pooled styles and −2.75 % on the banded finish — the
-  remaining host time is the engine queue, not the plan;
+  banded). Worth ~4 % of wall on thin pooled styles (thin b040 −4.3 %, multichunk −3.9 %);
+  on the coarse banded finish a paired re-check (03.12) found no measurable gain (+1.4 % by
+  minima, −0.9 % by median, sheet bit-identical both ways) — it is a thin-style lever, not a
+  finish one. The remaining host time is the engine queue, not the plan;
 * **memoised** flow grid and shims;
 * **band stroke order** (`--порядок полосы`) — strokes are emitted in band order, which
   is what made single-sheet drafts usable;
