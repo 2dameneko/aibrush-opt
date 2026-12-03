@@ -15,6 +15,7 @@ const EN = {
   seed:      {имя: 'Random seed', hint: 'Same seed paints the same sheet; another seed = a new brush layout.'},
   кисть:     {имя: 'Brush size', hint: 'Right = wider, chunkier strokes and more visible brushwork; left = finer detail.'},
   плотность: {имя: 'Stroke density', hint: 'Right = denser stroke grid and more texture; time grows roughly with the square.'},
+  кольцо:    {имя: 'Speckle guard (light surround)', hint: 'The detail and accent stages skip a dark stroke when the 19 px around its path is bright — that is dirt on lit skin, not a line on a dark contour. 0.80 (default) removes about a third of the specks on skin and about half around the far eye while keeping fine dark strands; 0 turns it off (the older, speckled sheet); 0.70 is cleaner but also eats those strands. Costs no speed — there are simply fewer strokes.'},
   полосы:    {имя: 'Bands', hint: 'The sheet is painted in N parallel bands. 1 = single process (slow, seam-free).'},
   ось:       {имя: 'Cut axis', hint: 'x = vertical bands (follows the strokes, 11% faster); y = horizontal.'},
   гало:      {имя: 'Seam overlap (halo)', hint: 'Overlap between neighbouring bands. It does not fine-tune the same picture: every value lays out a different (equally valid) stroke pattern. Too small wipes detail near a seam; too big costs time.'},

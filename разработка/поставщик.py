@@ -26,6 +26,8 @@ prefix-sum — pad-accumulate 2D == построчный 1D; pairwise-sum хор
 построчно 1D (и делаем построчно); linspace(0,t,n) == `arange(n)*step` с фиксацией
 конца (0 расхождений); searchsorted(t,tt,'right')-1 == счётчик (t<=tt)-1.
 """
+import os
+
 import numpy as np
 
 from кисть.быстро import зажать                    # тот же clip, что в движке
@@ -466,6 +468,31 @@ def прогнать(h, rng, pool, W, H, bx, by, шx, шy, разброс, col, 
         mid = offc[:-1] + lens // 2
         miy, mix = _индексы(ctrlY[mid], Hm1), _индексы(ctrlX[mid], Wm1)
         базacol = col[miy, mix]                      # (m0,3) f32
+        # «Светлое кольцо» (правило движка 04.12) в пакетном пути. Точки берём те же,
+        # что и поштучный этап: path[::max(1, len//6)][:7] — иначе пути пометили бы
+        # разные мазки и побитовое равенство пропало бы на ровном месте.
+        коль_карта = getattr(cfg, 'коль', None)
+        грязь = None
+        if коль_карта is not None:
+            ш7 = np.maximum(1, lens // 6)
+            отс = np.arange(7)[None, :] * ш7[:, None]
+            годн = отс < lens[:, None]
+            инд = offc[:-1][:, None] + np.minimum(отс, lens[:, None] - 1)
+            кй, кx = _индексы(ctrlY[инд], Hm1), _индексы(ctrlX[инд], Wm1)
+            # среднее — в float64, как в поштучном пути (np.mean по списку float32-значений):
+            # иначе доли расходятся в последнем бите и у порога помечаются разные мазки
+            доля = (коль_карта[кй, кx].astype(np.float64) * годн).sum(1) / np.maximum(1, годн.sum(1))
+            грязь = доля > getattr(cfg, 'коль_порог', 0.0)
+            _лог = os.environ.get('KIST_КОЛЬЦО_ЛОГ')
+            if _лог:
+                with open(_лог, 'a', encoding='utf-8') as _ф:
+                    _ф.write('пачка %d/%d\n' % (int(грязь.sum()), len(грязь)))
+            if getattr(cfg, 'коль_режим', 'пропуск') == 'цвет':
+                окр_карта = getattr(cfg, 'окр', None)
+                if окр_карта is not None:
+                    базacol = np.where(грязь[:, None], окр_карта[miy, mix], базacol)
+                грязь = None
+        берём = np.ones(len(с), bool) if грязь is None else ~грязь
         offton = offjit + 2 * kk                    # сразу за последним джиттером
         rj = B[offton]
         rw = B[offton + 1]
@@ -499,6 +526,8 @@ def прогнать(h, rng, pool, W, H, bx, by, шx, шy, разброс, col, 
         проч = 0
         скр.state = снимок
         for u, i in enumerate(с):
+            if not берём[u]:
+                continue                    # «светлое кольцо»: мазок не ставим
             target = int(offжест[u])
             скр.advance(target - проч)
             проч = target
@@ -524,17 +553,19 @@ def прогнать(h, rng, pool, W, H, bx, by, шx, шy, разброс, col, 
             h.мазок(ход, tuple(цвет[u]), br_use, слой=cfg.слой, нагрузка=cfg.нагрузка,
                     ровно=ровно_иш, объект=cfg.объект)
             n_мазков += 1
+        # в пачку идут те же мазки, что и в фазу C (номера строк арены остаются
+        # абсолютными: ptsoff/npts берём для выживших, арену не перекладываем)
         пачки.append(пачка_собери(
-            npts=nrow, ptsoff=offq2[:-1], арена=out,
+            npts=nrow[берём], ptsoff=offq2[:-1][берём], арена=out,
             brush_ix=brush_ixs,
             кисти=таблица_кистей,
-            краски=цвет, load=np.column_stack([
+            краски=цвет[берём], load=np.column_stack([
                 np.full(len(с), ровно_иш if ровно_иш is not None else np.nan),
                 np.full(len(с), cfg.нагрузка),
-                np.asarray(нажимы, np.float64)]),
-            layer_ix=np.full(len(с), СЛОИ[cfg.слой]),
-            win=np.tile((0, 0, W, H), (len(с), 1)),
+                np.asarray(нажимы, np.float64)])[берём],
+            layer_ix=np.full(len(с), СЛОИ[cfg.слой])[берём],
+            win=np.tile((0, 0, W, H), (len(с), 1))[берём],
             px_на_мм=px_на_мм,
-            flags=np.array([cfg.формы[b_] for b_ in brIx], np.uint32),
+            flags=np.array([cfg.формы[b_] for b_ in brIx], np.uint32)[берём],
         ))
     return n_мазков, пачки
