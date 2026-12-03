@@ -134,6 +134,11 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   4 isolated single-pixel dots by more than 5/255 (max 22/255, at stroke edges). Accepted
   after a crop check, but its md5 is not the golden band md5, so the classic cards keep the
   exact path.
+* **The sheet size follows the photo.** Opening a picture sets `Sheet size` to the photo's own
+  longest edge (up to 6000 px), so nothing is silently downscaled: a 6000×4496 photo paints
+  at 6000 (≈8–9 min), a 3840 one at 3840 (≈4 min). The slider stays the single control — drag
+  it down for a quick look, and the estimate under it moves with it. Originals are never
+  modified; `data/scaled/` is only a cache of that resize.
 * The time estimate next to *Sheet size* and on the preset cards uses the measured card of
   the same mode (bands vs single-sheet) and of the same levers, so `f32` cards show their
   own measured seconds; a lever the base card was not measured with is discounted by the

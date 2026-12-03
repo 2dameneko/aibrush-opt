@@ -11,13 +11,13 @@ const ДЕБАУНС = 700;           // мс: слайдеры не должн�
 
 // ------------------------------------------------------------- английские подписи UI
 const EN = {
-  side:      {имя: 'Sheet size', hint: 'Longest edge of the painted sheet, px. Right = bigger print; time grows with area.'},
+  side:      {имя: 'Sheet size', hint: 'Longest edge of the painted sheet, px. Defaults to the photo\'s own size — the input is not shrunk unless you drag it down; time grows with area squared.'},
   seed:      {имя: 'Random seed', hint: 'Same seed paints the same sheet; another seed = a new brush layout.'},
   кисть:     {имя: 'Brush size', hint: 'Right = wider, chunkier strokes and more visible brushwork; left = finer detail.'},
   плотность: {имя: 'Stroke density', hint: 'Right = denser stroke grid and more texture; time grows roughly with the square.'},
   полосы:    {имя: 'Bands', hint: 'The sheet is painted in N parallel bands. 1 = single process (slow, seam-free).'},
   ось:       {имя: 'Cut axis', hint: 'x = vertical bands (follows the strokes, 11% faster); y = horizontal.'},
-  гало:      {имя: 'Seam overlap (halo)', hint: 'Overlap between neighbouring bands. Too small wipes fine detail near every seam; too big costs time.'},
+  гало:      {имя: 'Seam overlap (halo)', hint: 'Overlap between neighbouring bands. It does not fine-tune the same picture: every value lays out a different (equally valid) stroke pattern. Too small wipes detail near a seam; too big costs time.'},
   stages:    {имя: 'Stages', hint: '1 underpainting · 2 masses · 3 detail · 4 glazes. Reference looks use 1234.'},
   fast:      {имя: 'Fast mode (no stroke replies)', hint: 'Packs the brush faster; the reference look is only defined with it on.'},
   порядок:   {имя: 'Grid order', hint: 'mixed = checker order (needs the Rust kernels); rows = stroke by stroke.'},
@@ -286,6 +286,16 @@ function миниатюраЭл(и) {
 
 async function выбратьИсточник(и) {
   источник = и;
+  // Лист по умолчанию = СВОЁ разрешение фото: вход не ужимается без спроса. Значение всё
+  // равно остаётся слайдером «Sheet size», его можно опустить вручную — но не молча.
+  const свой = Math.max(и.w || 0, и.h || 0);
+  if (свой) {
+    const поле = (схема.группы || []).flatMap((г) => г.поля).find((п) => п.ключ === 'side');
+    const мин = поле ? поле.мин : 400, макс = поле ? поле.макс : 6000;
+    парам.side = Math.max(мин, Math.min(макс, свой));
+    синхронизироватьПоля();
+    вьювер.setПарам(парам);
+  }
   $('картина').textContent = имяФайла(и);
   $('пусто').hidden = true;
   сброситьРезультат();                       // картина другая — прошлый лист больше не «наш»
