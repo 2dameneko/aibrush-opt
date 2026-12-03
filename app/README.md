@@ -30,11 +30,18 @@ process (FastAPI + uvicorn); state lives in `app/data/app.db`.
 * **First screen**: four preset cards (human name + one line of what it is + ≈time),
   two main sliders (`Brush size`, `Stroke density`), the photo
   in the viewer, the queue. Everything else (`Sheet size`, seed, `Bands`, `Cut axis`,
-  `Seam overlap (halo)`, `Stages`, fast, order, ground, “Seam preview”, “Show band grid”)
+  `Seam overlap (halo)`, `Speckle guard`, `Stages`, fast, order, ground, “Seam preview”,
+  “Show band grid”)
   sits under a collapsed **Fine tuning**. Preset internals and a “what happens if you drag
   right” hint live in titles/labels. The halo is a technical knob: it does not fine-tune
   the same picture, it picks a different stroke layout (see `OPTIMIZATION.md`), so it is
   deliberately not on the first screen.
+* **Speckle guard** (Fine tuning, 0.80 by default): the two detail stages skip a dark
+  stroke when the 19 px around its path is already bright — that is dirt on lit skin, not a
+  line on a dark contour. 0 restores the pre-04.12 sheet exactly; both sheets are golden-
+  pinned. It is a look knob with a real cost, so it is not on the first screen either: the
+  photo-likeness proxy drops ≈0.07 while the render gets 10–15 % faster (`OPTIMIZATION.md`,
+  “Speckle guard”).
 * **The background around the picture is mid gray `#7f7f7f`**, not black: on black the
   warm oil palette looks different and a color judgment error is guaranteed.
 * Adding a picture: drag file(s) anywhere into the window (several at once works — the
@@ -76,7 +83,7 @@ preset card **Fast draft** paints one whole sheet in a single `paint_copy2` pass
 brush copies pooled over worker processes: `--пул-кистей 8` + `--cores 8` +
 grid order `--порядок полосы` + env `KIST_SPAWN=1` (the last three knobs are also
 exposed under *Fine tuning → Speed*; all off = classic behaviour, sheet bit-identical).
-Measured 140 s at 2800 px — **no longer faster** than the 137 s 10-band cut since 04.12, so
+Measured 127 s at 2800 px (04.12) — **no longer faster** than the 122 s 10-band cut, so
 pick it for the single-sheet look (no band seams, looser brushwork), not for speed. Use it to look at a
 photo quickly and pick composition/seed; **the band presets (cards 1–3) stay the
 default path for final renders.**
@@ -113,7 +120,7 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   picture moves in the last bit only (worst pixel 1/255; on the big sheet 22 px above
   1/255 and 4 single-pixel dots above 5/255) and repeats stay deterministic. **Not the
   bit-exact path: the reference md5s belong to the f64 default, under f32 `copy.png` hashes
-  differently** (1400 px gold `adbc5ff8…` vs f32 `528b2256…`). What does *not* change is the
+  differently** (700 px gold `0348135c…` vs f32 `b12b1435…`). What does *not* change is the
   stroke journal: `copy.jsonl` (and every band journal) stays byte-identical under f32 — the
   flag moves pixel values, never a painting decision — so undo/repair features and the
   journal gates are unaffected. Use it for drafts and previews; the golden band presets keep
@@ -122,7 +129,10 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   `--поставщик вектор` of both pipelines (an argument, not an env variable). The stroke
   plan of stages 2–4 is built in batches: **the sheet and the run journal stay
   bit-identical** — re-verified twice on 21 recipes (single-sheet *and* banded, 14 band
-  journals byte-identical, 138 MB). Its wall effect depends on the recipe and the machine
+  journals byte-identical, 138 MB). Exception, since 04.12: with the speckle guard on (the
+  default) the two paths paint *different* equally valid sheets, because skipping a stroke
+  moves the random-number queue; with `--кольцо 0` bit-identity holds again, and both cases
+  are pinned by slow tests. Its wall effect depends on the recipe and the machine
   load: −3.9 % and −3.4 % on two days for the pooled multichunk style, −4.3 % and −0.8 % for
   a thin single-sheet style, nothing measurable on the coarse banded finish (+1.4 % / −0.9 %
   paired). Free, but not a promise. Since 03.12 the band pipeline accepts the flag too; the
@@ -130,7 +140,7 @@ preview cache key, so a tile painted under them never masquerades as a classic o
 * Both draft cards (`fast_draft_2800`, `fast_draft_2800_f32`) ship with `вектор` because it
   is bit-exact; `f32` is the only card that changes pixels.
 * **`fast_finish_2800_f32`** is the finished band look with the same lever: the same 10-band
-  pass in float32, 126 s instead of 137 s at 2800 px, SSIM to the source identical to four
+  pass in float32, 115 s instead of 122 s at 2800 px, SSIM to the source identical to four
   decimals — the pixel differences are the same class as before (a few thousand of 5.9 M
   pixels, isolated stroke-edge rounding). Accepted after a crop check, but its md5 is not the
   golden band md5, so the classic cards keep the
@@ -168,8 +178,10 @@ for reproducing it in a console — live in the queue card.
 ```
 
 The golden test paints with a command built by the same `схема.команда` as the queue and
-checks the md5 of `copy.png` against the 700 px (`5d5a6e4d…`, `гейты.py`) and 1400 px
-(`adbc5ff8…`, `ab_tail.py`) references. The English UI is a display layer only: schema
+checks the md5 of `copy.png` against the 700 px (`0348135c…`, `гейты.py`) and 1400 px
+(`ebc9bb5a…`, `ab_tail.py`) references, and that `--кольцо 0` still reproduces the
+pre-guard sheet (`5d5a6e4d…`) with both stroke suppliers. The English UI is a display
+layer only: schema
 keys, the command and the cache key stay Russian — that is what the golden test guards.
 
 ## Layout

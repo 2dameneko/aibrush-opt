@@ -26,7 +26,9 @@ import time
 РЕПО = os.path.dirname(ЗДЕСЬ)
 ИСТОЧНИК = os.path.join(ЗДЕСЬ, 'out', 'source',
                         '_paint___lt_shad_40_dp_blu_60_2026-11-27-205608__0-2-2-5.png')
-ЭТАЛОН = 'adbc5ff8f456f4cbea25d664efd84446'     # 1400 px, copy.png (полный md5!)
+ЭТАЛОН = 'ebc9bb5a8696c01caf32a85dba0d3f87'     # 1400 px, copy.png (полный md5!)
+# 04.12: в движке включено «светлое кольцо»; с --кольцо 0 лист прежний,
+# adbc5ff8f456f4cbea25d664efd84446
 ПИ = os.path.join(ЗДЕСЬ, '..', 'движок')
 ШИМ = os.path.join(ЗДЕСЬ, 'windll_patch')
 

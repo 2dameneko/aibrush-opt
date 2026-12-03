@@ -207,26 +207,83 @@ granularity is: bands chop each dense window below the "don't bother" threshold,
 resident design (frame and planner inside one owner process), which is a separate mode, not
 a flag.
 
+## Speckle guard on the detail stages (`--кольцо`, default 0.8)
+
+Symptom: dark dots and short dashes sitting on lit skin (face, the far eye) that read as
+dirt. They are not sensor noise, not holes in the nap, not a blur artefact: every counted
+dot lies under a real stroke of stage 3 (letters) or stage 4 (accents) — the engine sampled
+a dark photo pixel and laid it where the canvas around it is bright. Median filter, blur,
+colour clamping and another preset do not fix it, because those strokes are legitimate
+output of the stage; the fix has to be a rule *of the stage*, not a filter over the
+finished frame.
+
+Rule: before a stage 3/4 stroke is laid, sample surround brightness along its path in a
+19 px window; when the mean is above the threshold, the stroke is skipped (mode `пропуск`,
+the default) or painted in the surround colour instead (mode `цвет`,
+`KIST_КОЛЬЦО_РЕЖИМ=цвет`). Both stages read `--кольцо` / `KIST_КОЛЬЦО`; `0` disables the
+rule and reproduces the pre-04.12 sheet bit for bit.
+
+Fan over thresholds, 1400 px test sheet, counts of remaining specks (whole frame in light
+surrounds / face / far eye):
+
+| threshold | light | face | far eye |
+|---|---|---|---|
+| off | 3017 | 572 | 230 |
+| 0.90 | 2348 | 439 | 141 |
+| **0.80 (accepted)** | 2105 | 431 | 117 |
+| 0.70 | 1683 | 298 | 91 |
+
+0.70 is cleaner but starts eating thin dark strands lying on the light background (hair),
+so 0.80 is the default. The `цвет` mode at 0.70 keeps the drawing and removes less dirt
+(2389 / 429 / 166); it is a lever, not the base. Wall time does not grow — the guard only
+removes work (see the numbers below).
+
+The cost is the photo-likeness proxy, measured paired (same command, same seed, one run
+with the guard and one right after it with `--кольцо 0`, 2800 px cards):
+
+| preset | guard on | guard off | wall | SSIM on | SSIM off |
+|---|---|---|---|---|---|
+| `b085_p20` | 122.0 s | 133.8 s | −8.8 % | 0.5431 | 0.6177 |
+| `b057_p28` | 115.5 s | 129.6 s | −10.9 % | 0.6488 | 0.7271 |
+| `b040_p40` | 126.5 s | 146.2 s | −13.5 % | 0.7259 | 0.7936 |
+
+The thinner the brush (more strokes per sheet), the more the guard saves. The proxy counts a removed speck as
+lost photo structure — it was sampled off the photo, after all; the eye counts it as removed
+dirt. Both figures are in the preset cards. The `--кольцо 0` runs of this control hashed
+byte-identical to the pre-guard canon sheets (`b085_p20`: `2a4e4b53…`), which is the rollback guarantee in practice.
+
+One consequence for the batched stroke supplier: the skip happens before the brush pulls
+its random numbers, so the rng stream shifts and `--поставщик=вектор` no longer paints the
+bit-identical sheet. Its sheet is still deterministic and has its own golden (`a454af44…`
+at 700 px); with `--кольцо 0` both suppliers are byte-identical again (`5d5a6e4d…`), and
+that is what `app/tests/test_golden.py` pins.
+
 ## Numbers (median, this machine)
 
 | render | vanilla Python | after ports |
 |---|---|---|
 | 1400 px, one process | 137 s | **63.5 s** (×2.16) |
 | 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) → **195 s** (windowed splat) → **151 s** (96 px halo) |
-| 2800 px, 10 bands | — | **137 s** (96 px halo + 10 bands, 04.12) |
+| 2800 px, 10 bands | — | **137 s** (96 px halo + 10 bands, 04.12) → **122 s** (speckle guard on, 04.12; paired `--кольцо 0` in the same session: 133.8 s, so the guard itself is −8.8 %) |
+| 1400 px, one process, guard on | — | **54 s** (the guard removes strokes; same command, seed 5) |
+| 2800 px draft (one sheet, pool 8 + spawn) | — | 140 s → **127 s** f64 / **122 s** f32 (guard on, 04.12) |
 
-Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресеты_2800`):
+Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресеты_2800`), re-shot
+04.12 with the speckle guard on — times from the app's own command builder, SSIM from
+`разработка/лист_метрики.py` on the same sheets:
 
 | preset | look | halo | bands | time | SSIM | seam |
 |---|---|---|---|---|---|---|
-| `b085_p20` | house look, bold base strokes | 96 px | 10 | 137 s | 0.634 | 1.12 step |
-| `b057_p28` | painterly oil, dense grid | 64 px | 14 | 130 s | 0.727 | 0.974 SSIM |
-| `b040_p40` | pastel-like detail | 48 px | 14 | 148 s | 0.794 | 0.994 SSIM |
+| `b085_p20` | house look, bold base strokes | 96 px | 10 | 122 s | 0.543 | 1.015 step |
+| `b057_p28` | painterly oil, dense grid | 64 px | 14 | 117 s | 0.649 | 0.972 SSIM |
+| `b040_p40` | pastel-like detail | 48 px | 14 | 128 s | 0.726 | 0.977 SSIM |
 
-Times re-measured 03.12 with the app's own command builder (`разработка/ab_карточка.py`
+Times re-measured 04.12 with the app's own command builder (`разработка/ab_карточка.py`
 runs `схема.команда` + `схема.окружение_джоба`, i.e. exactly what the *Run* button does);
 the `b085_p20` and `b040_p40` sheets from those runs are the golden band hashes
-`2a4e4b53…` and `24233dae…`. The bold preset moved to a 96 px halo and 10 bands on 04.12
+`d5d6e92f…` and `0739e806…`. Paired with `--кольцо 0` in the same session the same
+commands gave 133.8 / 129.6 / 146.2 s and SSIM 0.6177 / 0.7271 / 0.7936 (see the guard
+section above). The bold preset moved to a 96 px halo and 10 bands on 04.12
 (see the band-rendering section above); its seam figure is the measured column-step ratio
 across the 9 seams (invisible below 1.5), while the thin presets keep their older seam SSIM.
 The cumulative effect of those two moves on the SSIM-to-source proxy is −0.044 (0.662 →
@@ -234,16 +291,19 @@ The cumulative effect of those two moves on the SSIM-to-source proxy is −0.044
 little more brushwork, and only the eye can judge whether that is the intended look — the
 gallery in `разработка/out/_coord/гало_визуал/` holds the before/after pair.
 
-Golden sheets (bit-exact acceptance, used by `pytest app -m slow`):
-700 px `5d5a6e4d16b55d4b3a2819963286b4ba`, 1400 px `adbc5ff8f456f4cbea25d664efd84446`.
+Golden sheets (bit-exact acceptance, used by `pytest app -m slow`), re-shot 04.12 with the
+speckle guard on: 700 px `0348135cfcf88d5b78490e530a4654d2`, 1400 px
+`ebc9bb5a8696c01caf32a85dba0d3f87`. With `--кольцо 0` the same commands give the pre-guard
+sheet `5d5a6e4d16b55d4b3a2819963286b4ba`, and the test asserts that too.
 Two more slow goldens pin the speed levers: under `KIST_ПРИБЛ=f32` the sheet is
-`f2c1c91033db3e550a4e30e76c1ce5f7` (its own stable hash) while `copy.jsonl` stays the
+`b12b14359c147e91b9a98daf9702061a` (its own stable hash) while `copy.jsonl` stays the
 *golden* journal byte-for-byte — f32 moves pixel values, never a decision (stroke order,
 positions and tone recorded in the journal are unchanged; on the band path all 14
 per-band journals, 62 MB, hash the same under f32 and f64). So the journal-based editor
 features and every journal gate keep working with the approximation on, and only
-`copy.png`/`copy_flat.png` need their own hashes. `--поставщик=вектор` must reproduce the
-700 px golden sheet.
+`copy.png`/`copy_flat.png` need their own hashes. `--поставщик=вектор` has its own golden,
+`a454af44e25c52287082afebf0c88973` (the guard shifts its rng stream; see the guard section),
+and must give the pre-guard sheet with `--кольцо 0`.
 
 ## Reproducing
 

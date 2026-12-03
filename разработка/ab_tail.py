@@ -26,7 +26,8 @@ import time
 PY = sys.executable
 ИСТОЧНИК = os.path.join(ЗДЕСЬ, 'out', 'source',
                         '_paint___lt_shad_40_dp_blu_60_2026-11-27-205608__0-2-2-5.png')
-ЭТАЛОН = 'adbc5ff8f456f4cbea25d664efd84446'          # copy.png, 1400 px
+ЭТАЛОН = 'ebc9bb5a8696c01caf32a85dba0d3f87'          # copy.png, 1400 px (кольцо 0.8)
+# с --кольцо 0 — прежнее золото adbc5ff8f456f4cbea25d664efd84446
 ПИ = os.path.join(ЗДЕСЬ, '..', 'движок')
 ШИМ = os.path.join(ЗДЕСЬ, 'windll_patch')
 ФАЙЛЫ = ['разработка/native.py', 'разработка/stroke_body.py',

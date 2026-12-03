@@ -71,8 +71,22 @@ the source and, at worst, a handful of single-pixel dots (22 px above 1/255 out 
 the big sheet); `KIST_GPU=1` offloads one stage to an NVIDIA card (needs a real x16 link;
 see [OPTIMIZATION.md](OPTIMIZATION.md) for why the rest stayed on the CPU).
 
-Golden sheets that `pytest app -m slow` keeps honest: 700 px `5d5a6e4d…`, 1400 px `adbc5ff8…`
-(both also reproducible from the command line below). Details and reproduction: [OPTIMIZATION.md](OPTIMIZATION.md).
+One more look rule is on **by default** since 04.12: a speckle guard on the two detail
+stages. A dark stroke is skipped when the 19 px around its path is already bright
+(`--кольцо 0.8`, the *Speckle guard* slider in Fine tuning). Those strokes were real brush
+marks sampled off the photo, but on lit skin they read as dirt rather than as a line drawn
+on a dark contour. The guard takes about a third of the specks off the face and about half
+of the ones around the far eye, and it is free: fewer strokes means less work, **9–13 %
+faster measured paired** with the same command and seed (2800 px bold card 122.0 s with the
+guard vs 133.8 s with `--кольцо 0`; the finest card 126.5 s vs 146.2 s). The photo-likeness
+proxy pays for it: SSIM to the source drops ≈0.07 on every preset, because a speck is photo
+detail too. `--кольцо 0` paints the pre-guard sheet, bit for bit.
+
+Golden sheets that `pytest app -m slow` keeps honest: 700 px `0348135c…`, 1400 px
+`ebc9bb5a…` (guard on, i.e. the default; `--кольцо 0` gives the pre-guard `5d5a6e4d…`, and
+the batched supplier `--поставщик=вектор` carries its own golden `a454af44…`). Both sheets
+are also reproducible from the command line below. Details and reproduction:
+[OPTIMIZATION.md](OPTIMIZATION.md).
 
 ### Web front — drop a photo, watch it paint
 
