@@ -28,9 +28,14 @@
       "ось": "x",
       "гало": 160,
       "приближение": "f32",
-      "время_с": 191.0,
+      "время_с": 182,
       "ssim_к_источнику": 0.6604,
-      "смысл": "FINISH look ~8 % faster: the same 14-band pass with float32 dense stages, 191 s instead of 208 s at 2800 px; SSIM to the source identical, worst pixel 1/255, but the file md5 is not the golden one"
+      "смысл": "FINISH look ~7 % faster: the same 14-band pass with float32 dense stages, 182 s instead of 195 s at 2800 px (re-measured 03.12 after the windowed splat); SSIM to the source identical, worst pixel 1/255, but the file md5 is not the golden one",
+      "время_до_оконного_сплота_с": 191.0,
+      "прогоны_03_12_с": [
+        181.6,
+        181.7
+      ]
     }
   }
 }

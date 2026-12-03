@@ -74,7 +74,7 @@ preset card **Fast draft** paints one whole sheet in a single `paint_copy2` pass
 brush copies pooled over worker processes: `--пул-кистей 8` + `--cores 8` +
 grid order `--порядок полосы` + env `KIST_SPAWN=1` (the last three knobs are also
 exposed under *Fine tuning → Speed*; all off = classic behaviour, sheet bit-identical).
-Measured ~150 s at 2800 px instead of 212 s for the 14-band cut. Use it to look at a
+Measured 140 s at 2800 px instead of 195 s for the 14-band cut. Use it to look at a
 photo quickly and pick composition/seed; **the band presets (cards 1–3) stay the
 default path for final renders.**
 
@@ -105,7 +105,8 @@ preview cache key, so a tile painted under them never masquerades as a classic o
 * **Approximate kernels** (`Приближённые ядра`, `нет`/`f32`) → env `KIST_ПРИБЛ=f32` on the
   job (`схема.окружение_джоба` → `config.окружение_рендера`); no command-line flag. The four
   heaviest dense stages (level / mix / un-level / spread-through) compute in float32:
-  measured −7.9 % on the finished 14-band render and −7.2 % on a 1400 px single sheet, the
+  measured −6.8 % on the finished 14-band render (194.8 → 181.6 s on the card command) and
+  −7.2 % on a 1400 px single sheet, the
   picture moves in the last bit only (worst pixel 1/255; on the big sheet 22 px above
   1/255 and 4 single-pixel dots above 5/255) and repeats stay deterministic. **Not the
   bit-exact path: the reference md5s belong to the f64 default, under f32 `copy.png` hashes
@@ -115,11 +116,12 @@ preview cache key, so a tile painted under them never masquerades as a classic o
   journal gates are unaffected. Use it for drafts and previews; the golden band presets keep
   `нет` and their job environment stays byte-for-byte the old one.
 * **Stroke supplier** (`Поставщик мазков`, `лист`/`вектор`) → the CLI argument
-  `--поставщик вектор` of `paint_copy2.py` (an argument, not an env variable). The stroke
+  `--поставщик вектор` of both pipelines (an argument, not an env variable). The stroke
   plan of stages 2–4 is built in batches: **the sheet and the run journal stay
-  bit-identical** (verified on five recipes, including the thin b040 in band order), and
-  pooled thin styles get ~3 % faster. The flag is emitted for single-sheet runs only —
-  the band pipeline never receives it, so band reference md5s cannot move.
+  bit-identical** — re-verified on 21 recipes (single-sheet *and* banded, 14 band journals
+  byte-identical, 138 MB), and pooled thin styles get ~3 % faster. Since 03.12 the band
+  pipeline accepts the flag too; the default stays `лист`, so band reference md5s cannot
+  move on their own.
 * Both draft cards (`fast_draft_2800`, `fast_draft_2800_f32`) ship with `вектор` because it
   is bit-exact; `f32` is the only card that changes pixels.
 * **`fast_finish_2800_f32`** is the finished band look with the same lever: the 14-band

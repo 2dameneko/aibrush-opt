@@ -47,11 +47,16 @@
       "пул": 8,
       "cores": 8,
       "spawn": true,
-      "время_с": 146.0,
+      "время_с": 140,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
       "смысл": "DRAFT/PREVIEW ONLY: fast b085 sheet through a pool of 8 spawn workers, 146 s at 2800 px measured 03.12 (the batched stroke supplier is on) — looser than the band presets, not the finish",
-      "поставщик": "вектор"
+      "поставщик": "вектор",
+      "время_до_оконного_сплота_с": 146.0,
+      "прогоны_03_12_с": [
+        139.8,
+        140.4
+      ]
     },
     "fast_draft_2800_f32": {
       "кисть": 0.85,
@@ -62,11 +67,16 @@
       "cores": 8,
       "spawn": true,
       "приближение": "f32",
-      "время_с": 140.0,
+      "время_с": 134,
       "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
       "смысл": "DRAFT/PREVIEW: the same draft with the dense stages in float32, 140 s vs 146 s at 2800 px measured 03.12; the worst pixel moves by 1/255 (invisible in 1:1 crops), so this is a different md5, not the bit-exact path",
-      "поставщик": "вектор"
+      "поставщик": "вектор",
+      "время_до_оконного_сплота_с": 140.0,
+      "прогоны_03_12_с": [
+        133.7,
+        134.0
+      ]
     }
   }
 }

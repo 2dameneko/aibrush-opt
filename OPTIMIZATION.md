@@ -61,14 +61,17 @@ Everything behind a flag; the default path stays bit-identical to the numbers be
 * **memoised** flow grid and shims;
 * **band stroke order** (`--порядок полосы`) — strokes are emitted in band order, which
   is what made single-sheet drafts usable;
-* **windowed stroke tail** (`KIST_SPLAT_RUN=1`) — the tail stages run over the returned
-  splat rect instead of the whole frame; bit-identical sheets and journals.
+* **windowed splat and windowed stroke tail** (`P10`/`P13`, the default since 03.12) — the
+  splat step and every tail stage run over the returned splat rect instead of the whole
+  frame; sheets and journals stay bit-identical (gates G0/G2/G3/G5), −2.2 % on the pooled
+  draft, −3.9 % on the banded finish. The old whole-frame path stays available with
+  `KIST_SPLAT_RUN=0`.
 
 | render | before | after | note |
 |---|---|---|---|
-| 2800 px, 14 bands (finish) | 218 s | **212 s** | bit-identical sheet |
-| 1400 px, single sheet, draft | 122 s | **34–36 s** | ×3.4, seam-free single sheet |
-| 2800 px, single sheet, draft | 218 s | **~152 s** | draft: sketch-level SSIM, not finish |
+| 2800 px, 14 bands (finish) | 218 s | **195 s** | bit-identical sheet (`36e4fde5`) |
+| 1400 px, single sheet, draft | 122 s | **34 s** | ×3.6, seam-free single sheet |
+| 2800 px, single sheet, draft | 218 s | **140 s** | draft: sketch-level SSIM, not finish |
 
 Draft modes are labelled DRAFT/PREVIEW in the app. The finish path stays banded: paired
 crops showed single-sheet drafts are visibly coarser, however good their SSIM looks.
@@ -79,7 +82,8 @@ crops showed single-sheet drafts are visibly coarser, however good their SSIM lo
 un-leveling, spread-through). Measured on real captured calls: ×1.34–1.79 per kernel.
 Whole-sheet effect depends on how much of the wall those stages own: with only `leveling`
 converted it was ×1.03, with all four ×1.077 on a 1400 px single sheet (65.4 → 60.7 s) and
-**×1.086 on the finished 14-band 2800 px render (207.6 → 191.2 s)**. Against the golden
+**×1.073 on the finished 14-band 2800 px render (194.8 → 181.6 s, card command, paired)**.
+Against the golden
 sheet the picture is the same: SSIM to the source is identical to four decimals (0.6604 on
 both paths, avg |delta| 12.92 on both), repeats stay deterministic. Pixel-wise, 700/1400 px
 sheets move by at most 1/255 (0 pixels above 2/255); the big 2800 px band sheet differs in
@@ -109,9 +113,17 @@ them:
   there is 100 %) — ctypes marshalling and the untouched second half of the tail eat the
   win. Code kept in `разработка/эксперименты/r2_хвост/`, engine hooks reverted.
 * **queue depth ×4** (`+2.7 %`) and **batched task sender** (`−0.5 %`, halves host send time
-  but leaves the sheet waiting): the idle time in a dense queue is caused by dependency
-  rules, not by transport or depth — every cheap host-side measure together caps at
-  **−3.9 %**.
+  but leaves the sheet waiting): every cheap host-side measure together caps at **−3.9 %**.
+* **Rust queue policy** (`R3`, not written): the "44–50 % idle" from the profiler turned out
+  to be host time, not idle workers. Counting empty worker slots × their duration gives
+  **0.2 % of wall** — with all 8 workers busy the host is waiting for real computation, and
+  the dependency rules themselves account for <0.3 %. Dropping tile-snapped dependency edges
+  changed nothing (−0.2 %, bit-identical sheet); estimating the stroke rect on the host to
+  skip the rect round-trip failed its own correctness gate (a flat brush trails tens of
+  pixels beyond the point path, so no cheap superset exists). What actually couples the two
+  halves is 8 KB pipes that hold exactly one task — which the existing batched sender fixes
+  on the transport and still cannot move wall. Lesson recorded: only measures that reduce
+  work on **both** sides at once can move wall on this pipeline.
 * **float32 IIR blur** instead of the FIR box: correct kernel, ~1 % *slower* on the sheet,
   visible in crops. See above.
 
@@ -131,7 +143,7 @@ On this board the lower slots negotiate **x1**, so both 3090s and the 4090 cappe
 | render | vanilla Python | after ports |
 |---|---|---|
 | 1400 px, one process | 137 s | **63.5 s** (×2.16) |
-| 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) |
+| 2800 px, 14 bands | 328 s | **218 s** → 212 s (process pool) → **195 s** (batched supplier + windowed splat) |
 
 Reference presets (2800 px, `app/recipes/oil-bands-2800.json`, key `пресеты_2800`):
 
