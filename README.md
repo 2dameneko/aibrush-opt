@@ -78,9 +78,10 @@ marks sampled off the photo, but on lit skin they read as dirt rather than as a 
 on a dark contour. The guard takes about a third of the specks off the face and about half
 of the ones around the far eye, and it is free: fewer strokes means less work, **9–13 %
 faster measured paired** with the same command and seed (2800 px bold card 122.0 s with the
-guard vs 133.8 s with `--кольцо 0`; the finest card 126.5 s vs 146.2 s). The photo-likeness
-proxy pays for it: SSIM to the source drops ≈0.07 on every preset, because a speck is photo
-detail too. `--кольцо 0` paints the pre-guard sheet, bit for bit.
+guard vs 133.8 s without it; the finest card 126.5 s vs 146.2 s). The photo-likeness proxy
+pays for it: SSIM to the source drops ≈0.07 on every preset, because a speck is photo detail
+too. On a live portrait the eye preferred the gentler tool: the guard is **off by default**
+and specks are removed by a post-cleaning stage instead. `--кольцо 0` paints the pre-guard sheet, bit for bit.
 
 Golden sheets that `pytest app -m slow` keeps honest: 700 px `0348135c…`, 1400 px
 `ebc9bb5a…` (guard on, i.e. the default; `--кольцо 0` gives the pre-guard `5d5a6e4d…`, and

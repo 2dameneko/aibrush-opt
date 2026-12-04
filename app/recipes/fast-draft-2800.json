@@ -14,7 +14,7 @@
     "Command (Windows, run from разработка; PYTHONPATH = the engine + the windll_patch shim):",
     "$env:PYTHONPATH=\"$PWD\\..\\движок;$PWD\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы",
     "Поставщик мазков (--поставщик=вектор, R1): план мазков этапов 2-4 строится пачками. Побитово тот же лист и тот же журнал (проверено на рецептах 700/1400/2800, включая тонкий b040 с --порядок полосы); ~3 % времени на тонких стилях с пулом. Не среда, а аргумент CLI.",
-    "Times in the cards are measured WITH the batched stroke supplier on. Since 04.12 the engine also has the speckle guard on by default (--кольцо 0.8): it skips dark strokes laid on a bright surround, so the draft sheets moved to f64 65441474… / f32 fbf93003… and the cards were re-shot (127 s / 122 s at 2800 px). The guard also breaks bit-identity between the two stroke suppliers (skipping a stroke moves the random queue); with --кольцо 0 the old sheets (f64 abb99c04…) come back exactly."
+    "ПРАВИЛО ЧИСТОТЫ «СВЕТЛОЕ КОЛЬЦО» (04.12): этапы 3-4 могут не ставить тёмный мазок, если окно 19 px вокруг его пути светлее порога, - на светлой коже это грязь, а не линия по тёмному контуру. Ручка --кольцо (0 = выключено). ПРАВИЛО ВЫКЛЮЧЕНО по умолчанию: на живом кадре оно меняет кожу сильнее, чем пост-чистка, - кожа глаже и теряются короткие рабочие мазки. Все времена и SSIM в рецепте сняты без него, что даёт 0.8 - в поле рычаг_кольцо_0_8 (быстрее на 9-13 %, SSIM ниже на ~0.07). Для грязи есть отдельная стадия --чистка (чистка_крапин.py, 0.7 - приёмка): она точечная и мазки не трогает."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_copy2.py single sheet + --пул-кистей 8 + --cores 8 + --порядок полосы + KIST_SPAWN=1",
@@ -47,17 +47,18 @@
       "пул": 8,
       "cores": 8,
       "spawn": true,
-      "время_с": 127,
-      "ssim_к_источнику": 0.5029,
+      "время_с": 140,
+      "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
       "смысл": "DRAFT/PREVIEW ONLY: one b085 sheet through a pool of 8 spawn workers, 127 s at 2800 px measured 04.12 with the speckle guard on (the batched stroke supplier is on) — looser than the band presets, not the finish",
-      "канон_04_12": "out/_coord/card_fast_draft_2800_1 · copy 65441474 · 127.1 с · SSIM 0.5029 · кольцо 0.8 (до правила: 139.8 с, copy abb99c04, SSIM 0.5688)",
+      "канон_04_12": "копия abb99c04 (прежний канон 03.12) · 139.8 с · SSIM 0.5688 · правило выключено (база)",
       "поставщик": "вектор",
       "время_до_оконного_сплота_с": 146.0,
       "прогоны_03_12_с": [
         139.8,
         140.4
-      ]
+      ],
+      "рычаг_кольцо_0_8": "0.8: 127.1 с · copy 65441474 · SSIM 0.5029"
     },
     "fast_draft_2800_f32": {
       "кисть": 0.85,
@@ -68,17 +69,18 @@
       "cores": 8,
       "spawn": true,
       "приближение": "f32",
-      "время_с": 122,
-      "ssim_к_источнику": 0.5029,
+      "время_с": 134,
+      "ssim_к_источнику": 0.5688,
       "память_гб": 6.8,
       "смысл": "DRAFT/PREVIEW: the same draft with the dense stages in float32, 122 s vs 127 s at 2800 px measured 04.12 with the speckle guard on; the worst pixel moves by 1/255 (invisible in 1:1 crops), so this is a different md5, not the bit-exact path",
-      "канон_04_12": "out/_coord/card_fast_draft_2800_f32_1 · copy fbf93003 · 121.7 с · SSIM 0.5029 (= f64 на том же кадре) · кольцо 0.8",
+      "канон_04_12": "копия 88f328be (прежний канон 03.12) · 134 с · SSIM 0.5688 · правило выключено (база)",
       "поставщик": "вектор",
       "время_до_оконного_сплота_с": 140.0,
       "прогоны_03_12_с": [
         133.7,
         134.0
-      ]
+      ],
+      "рычаг_кольцо_0_8": "0.8: 121.7 с · copy fbf93003 · SSIM 0.5029"
     }
   }
 }

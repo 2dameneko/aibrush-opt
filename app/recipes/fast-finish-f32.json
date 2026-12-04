@@ -7,7 +7,8 @@
     "This is still NOT the bit-exact path: the sheet md5 differs from the golden one, so every classic preset keeps the flag off and the default render stays float64.",
     "The flag is an environment variable (KIST_ПРИБЛ=f32), not a CLI argument; the app puts it into the render job environment and folds it into the preview cache key.",
     "Same lever on the single-sheet draft path is worth ~7 % too (1400 px one-sheet: 65.4 -> 60.7 s); on the pooled 2800 draft it was ~3 %.",
-    "The measured times above (both the 191 s card and the 208 s f64 canon) were taken WITHOUT the batched stroke supplier (--поставщик=лист). Since 03.12 paint_bands.py also understands --поставщик=вектор: the band sheet is bit-identical (md5 36e4fde5...) and all 14 band journals are byte-identical, and a later paired re-check (03.12) found no measurable gain on the coarse banded finish (see OPTIMIZATION.md), so it is a thin-style lever, not a finish one. The f32+vector combo itself was not re-timed, so the card time stays as measured; the app applies its ~3 % supplier multiplier only on top of that estimate."
+    "The measured times above (both the 191 s card and the 208 s f64 canon) were taken WITHOUT the batched stroke supplier (--поставщик=лист). Since 03.12 paint_bands.py also understands --поставщик=вектор: the band sheet is bit-identical (md5 36e4fde5...) and all 14 band journals are byte-identical, and a later paired re-check (03.12) found no measurable gain on the coarse banded finish (see OPTIMIZATION.md), so it is a thin-style lever, not a finish one. The f32+vector combo itself was not re-timed, so the card time stays as measured; the app applies its ~3 % supplier multiplier only on top of that estimate.",
+    "ПРАВИЛО ЧИСТОТЫ «СВЕТЛОЕ КОЛЬЦО» (04.12): этапы 3-4 могут не ставить тёмный мазок, если окно 19 px вокруг его пути светлее порога, - на светлой коже это грязь, а не линия по тёмному контуру. Ручка --кольцо (0 = выключено). ПРАВИЛО ВЫКЛЮЧЕНО по умолчанию: на живом кадре оно меняет кожу сильнее, чем пост-чистка, - кожа глаже и теряются короткие рабочие мазки. Все времена и SSIM в рецепте сняты без него, что даёт 0.8 - в поле рычаг_кольцо_0_8 (быстрее на 9-13 %, SSIM ниже на ~0.07). Для грязи есть отдельная стадия --чистка (чистка_крапин.py, 0.7 - приёмка): она точечная и мазки не трогает."
   ],
   "engine": "aibrush engine brush (oil)",
   "mode": "paint_bands.py --полосы 14 --ось x --гало 160 + KIST_ПРИБЛ=f32",
@@ -28,16 +29,16 @@
       "ось": "x",
       "гало": 96,
       "приближение": "f32",
-      "время_с": 115,
-      "ssim_к_источнику": 0.5431,
+      "время_с": 127,
+      "ssim_к_источнику": 0.6177,
       "смысл": "FINISH look ~6 % faster: the same 10-band pass with float32 dense stages, 115 s instead of 122 s at 2800 px (re-measured 04.12 on the 96 px halo, speckle guard on); SSIM to the source identical, but the file md5 is not the golden one",
-      "канон_04_12": "out/_coord/card_fast_finish_2800_f32_1 · copy 88292a30 · flat 8aedc124 · 114.6 с · 10 полос, гало 96 · SSIM 0.5431 (= f64 на том же кадре) · кольцо 0.8",
-      "канон_04_12_до_кольца": "copy 2288fde8 · flat 96ec5a33 · 127.1 с · SSIM 0.6177",
+      "канон_04_12": "out/_coord/card_fast_finish_2800_f32_1 · copy 2288fde8 · flat 96ec5a33 · 127.1 с · 10 полос, гало 96 · SSIM 0.6177 (= f64 на том же кадре) · правило выключено (база)",
       "время_до_оконного_сплота_с": 191.0,
       "прогоны_03_12_с": [
         181.6,
         181.7
-      ]
+      ],
+      "рычаг_кольцо_0_8": "0.8: 114.6 с · copy 88292a30 · flat 8aedc124 · SSIM 0.5431"
     }
   }
 }
