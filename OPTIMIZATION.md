@@ -277,14 +277,16 @@ accepted by eye on a live frame (03.12):
 Every hit is replaced by the local median of COLOUR in a 9 px window — the smooth paint
 around it. No blurring, no seams, untouched pixels stay byte-identical, and the region-wise
 median is bit-identical to a full-frame median (`разработка/проверка_чистка.py` checks it).
-Both pipeline scripts take `--чистка ПОРОГ` (0.7 accepted, 0 = off) and clean
-`copy_flat.png` + `copy.png` with one mask computed on the flat sheet, after the bands are
-stitched — cleaning band by band would decide differently at the joins.
+Both pipeline scripts take `--чистка ПОРОГ` (0.7 accepted, 0 = off), run the detector on
+`copy_flat.png` (no light in it, so the surround test is honest) and apply the same masks,
+pass by pass in the same order, to `copy.png` after the bands are stitched — cleaning band
+by band would decide differently at the joins.
 
 What it costs and what it buys:
 
-* on the 2800 px card: detector 3.8 s + replacement 3.0 s, whole stage ~10 s; a full-frame
-  median replacement would cost 10.3 s for the three channels alone;
+* on the 2800 px card: replacement over target regions 2.8 s against 10.0 s for a
+  full-frame median (bit-identical, checked); both sheets, both passes and both PNG writes
+  together 15 s;
 * on the live 3843×2880 frame (counts from the same detector, i.e. "work left for the
   stage"): face 2800 → 331, far eye 916 → 106 on the bold preset; 2291 → 246 / 726 → 91 on
   the mid one; 2327 → 140 / 754 → 41 on the fine one;
