@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.stats
+
+# interpreter for the web front server (created per README, "Web front" section)
+.venv/
+
+# app state: uploads, scaled sources, preview cache, sheets of finished jobs (app/config.py)
+app/data/
+
+# oil-pastel style references: third-party images, not redistributed
+pastel-samples/
+
+# local copies of numpy/C sources kept for bit-exact BLAS reference only
+kistbox/src/*.c
+kistbox/src/*.c.src
+kistbox/src/*.h
+kistbox/src/*.h.src
+kistbox/src/*.cpp
+kistbox/src/*.pyx
+
+# kistbox build output and logs (`cargo build --release` writes target/)
+kistbox/target/
+kistbox/out.log
+kistbox/build_err.log
+
+# sheets painted straight from the engine folder (reproducible by the entry scripts)
+движок/out/
+
+# interrupted atomic writes (preview crops)
+*.part
+
+# dev
+разработка/

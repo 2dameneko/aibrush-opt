@@ -1,0 +1,86 @@
+{
+  "name": "fast draft 2800 (brush pool + spawn workers)",
+  "notes": [
+    "FAST DRAFT mode: one whole sheet painted by paint_copy2.py with the brush copies pooled over K worker processes (--пул-кистей) and engine threads (--cores), workers spawned with shared memory (env KIST_SPAWN=1) and kept resident between stages.",
+    "Accepted 02.12 after measurements (phase diary разработка/ХОД_СКОРОСТЬ2.md, points P3/P4/P8/P11): 152-158 s at 2800 px instead of 212 s for the 14-band cut.",
+    "THIS IS A DIFFERENT LOOK, NOT A WORSE BAND SHEET. The draft reads as a live sketch stage: ground shows through, half-tones are grainy, SSIM to the source 0.5688 vs 0.6619 of the band canon. Bands re-paint the halo zone (a cross-faded double pass, x1.9-x3.0 strokes) which smooths for free; the pool does not.",
+    "KIST_ПРИБЛ=f32 (preset fast_draft_2800_f32) is an OPT-IN approximation: the default render path stays float64 and keeps the golden md5. Under f32 the sheet md5 changes (different last bit), the picture does not: the worst pixel is 1/255 and paired 1:1 crops show nothing.",
+    "OWNER VERDICT (02.12, after side-by-side crop comparisons): single-sheet pool modes are DRAFT/PREVIEW ONLY - in a finished picture the looser brushwork reads as too coarse (pool SSIM 0.48-0.62 vs 0.66 of the band canon). Finished renders go through the band presets (oil-bands-2800); this recipe is for looking at a photo quickly.",
+    "Grid order matters: with the default 'черед' (mixed) order each stroke dries alone and the sheet turns stippled; '--порядок полосы' paints band-wise like the band mode does (neighbour strokes stay wet together) and is what the preset uses. 'полосы' order only makes sense together with the pool.",
+    "Flags are understood by paint_copy2.py only; the band pipeline (paint_bands.py) does not take --пул-кистей/--cores/--порядок and ignores them (the app only emits them for single-sheet runs).",
+    "SPAWN GUARD TRAP: with KIST_SPAWN=1 the engine re-imports the driver script in every worker, so the driver MUST have the `if __name__ == '__main__':` guard. paint_copy2.py has it. The app itself never runs the engine in-process (renders are always subprocesses), so uvicorn survives the flag.",
+    "MEMORY: the pool keeps up to ~6.8 GB of resident workers at 2800 px (8 workers, each holding brush and canvas copies; residency across stages costs about +2 GB). Fine on a 64 GB machine; lower --пул-кистей or turn spawn off on smaller ones.",
+    "The other speed-ups of the phase (stroke supplier, memoization, BLAS shims) are engine defaults now - no flags needed, every mode got faster.",
+    "Command (Windows, run from движок; PYTHONPATH = the windll_patch shim):",
+    "$env:PYTHONPATH=\"$PWD\\..\\app\\windll_patch\"; $env:KIST_SPAWN='1'; python -X utf8 paint_copy2.py --src <source> --out <dir> --side 2800 --seed 5 --stages 1234 --fast --без-обзора --cores 8 --пул-кистей 8 --порядок полосы",
+    "Поставщик мазков (--поставщик=вектор, R1): план мазков этапов 2-4 строится пачками. Побитово тот же лист и тот же журнал (проверено на рецептах 700/1400/2800, включая тонкий b040 с --порядок полосы); ~3 % времени на тонких стилях с пулом. Не среда, а аргумент CLI.",
+    "ПРАВИЛО ЧИСТОТЫ «СВЕТЛОЕ КОЛЬЦО» (04.12): этапы 3-4 могут не ставить тёмный мазок, если окно 19 px вокруг его пути светлее порога, - на светлой коже это грязь, а не линия по тёмному контуру. Ручка --кольцо (0 = выключено). ПРАВИЛО ВЫКЛЮЧЕНО по умолчанию: на живом кадре оно меняет кожу сильнее, чем пост-чистка, - кожа глаже и теряются короткие рабочие мазки. Все времена и SSIM в рецепте сняты без него, что даёт 0.8 - в поле рычаг_кольцо_0_8 (быстрее на 9-13 %, SSIM ниже на ~0.07). Для грязи есть отдельная стадия --чистка (чистка_крапин.py, 0.7 - приёмка): она точечная и мазки не трогает."
+  ],
+  "engine": "aibrush engine brush (oil)",
+  "mode": "paint_copy2.py single sheet + --пул-кистей 8 + --cores 8 + --порядок полосы + KIST_SPAWN=1",
+  "side": 2800,
+  "seed": 5,
+  "stages": "1234",
+  "fast": true,
+  "memory_gb": 6.8,
+  "memory_note": "pool of 8 spawn workers is resident up to ~6.8 GB at 2800 px; OK on 64 GB, lower the pool on less",
+  "benchmarks": {
+    "windows_2800_b085_p20_pool8_spawn_bandorder": "152-158 s (engine after the P6+P7 speed-ups; md5 stable between runs)",
+    "windows_2800_b085_p20_pool8_spawn": "152-155 s with the default mixed order too, but the sheet comes out stippled",
+    "windows_2800_b085_p20_bands14_x_g160": "212 s · SSIM 0.6619 · |avg delta| 12.74 (the finished canon, different look)",
+    "thin_presets_note": "on the thin presets (b057/b040) the pool LOSES to bands on both axes (177.5 s vs 134.1 s; 248.4 s vs 150.0 s): the draft niche is the b085 mass style only",
+    "windows_2800_b085_p20_pool8_spawn_bandorder_f32": "draft with KIST_ПРИБЛ=f32: four heaviest dense stages in float32 (leveling/mixing/un-leveling/spread-through), ~3 % of the sheet; worst pixel 1/255 vs the f64 sheet, 0 pixels above 2/255, deterministic between repeats",
+    "windows_2800_b085_p20_pool8_spawn_bandorder_supplier_f64_f32": "paired repeats 03.12 (--поставщик=вектор, KIST_SPAWN=1, seed 5): f64 146.0/161.4 s (min 146.0, md5 abb99c04, stable) vs f32 142.1/139.6 s (min 139.6, md5 88f328be, stable) = -2.7 … -4.4 %; the 161.4 repeat ran next to another stand, so the min pair is the honest one"
+  },
+  "quality_pareto": {
+    "draft_b085_pool8_bandorder": "≈155 s · SSIM 0.5688 · |avg delta| 14.75",
+    "bands_b085_14x_halo160": "212 s · SSIM 0.6619 · |avg delta| 12.74",
+    "draft_plus_density": "band-order draft at density 2.6 with kernel smoothing =165-200 s · SSIM 0.6232 · |avg delta| 13.35",
+    "note": "no point with SSIM >= bands and wall < 212 s exists yet; the draft ceiling is ≈0.62, SSIM 0.66 needs density ≈2.9-3.0 ≈ 240-260 s"
+  },
+  "пресеты_2800": {
+    "fast_draft_2800": {
+      "кисть": 0.85,
+      "плотность": 2.0,
+      "полосы": 1,
+      "порядок": "полосы",
+      "пул": 8,
+      "cores": 8,
+      "spawn": true,
+      "время_с": 140,
+      "ssim_к_источнику": 0.5688,
+      "память_гб": 6.8,
+      "смысл": "DRAFT/PREVIEW ONLY: one b085 sheet through a pool of 8 spawn workers, 127 s at 2800 px measured 04.12 with the speckle guard on (the batched stroke supplier is on) — looser than the band presets, not the finish",
+      "канон_04_12": "копия abb99c04 (прежний канон 03.12) · 139.8 с · SSIM 0.5688 · правило выключено (база)",
+      "поставщик": "вектор",
+      "время_до_оконного_сплота_с": 146.0,
+      "прогоны_03_12_с": [
+        139.8,
+        140.4
+      ],
+      "рычаг_кольцо_0_8": "0.8: 127.1 с · copy 65441474 · SSIM 0.5029"
+    },
+    "fast_draft_2800_f32": {
+      "кисть": 0.85,
+      "плотность": 2.0,
+      "полосы": 1,
+      "порядок": "полосы",
+      "пул": 8,
+      "cores": 8,
+      "spawn": true,
+      "приближение": "f32",
+      "время_с": 134,
+      "ssim_к_источнику": 0.5688,
+      "память_гб": 6.8,
+      "смысл": "DRAFT/PREVIEW: the same draft with the dense stages in float32, 122 s vs 127 s at 2800 px measured 04.12 with the speckle guard on; the worst pixel moves by 1/255 (invisible in 1:1 crops), so this is a different md5, not the bit-exact path",
+      "канон_04_12": "копия 88f328be (прежний канон 03.12) · 134 с · SSIM 0.5688 · правило выключено (база)",
+      "поставщик": "вектор",
+      "время_до_оконного_сплота_с": 140.0,
+      "прогоны_03_12_с": [
+        133.7,
+        134.0
+      ],
+      "рычаг_кольцо_0_8": "0.8: 121.7 с · copy fbf93003 · SSIM 0.5029"
+    }
+  }
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brush — oil painting studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <b>Brush</b>
+    <span id="картина"></span>
+    <span id="состояние" title=""></span>
+    <span id="среда" title="render environment — also written to every job log">ⓘ</span>
+  </header>
+  <main>
+    <div id="слева">
+      <section id="вьювер">
+        <canvas id="холст"></canvas>
+        <div id="пусто" hidden>
+          <div class="иконка">🖼</div>
+          <div class="главный-текст">Drop a photo here</div>
+          <div class="подпись">PNG · JPG · WEBP — or “Browse” on the right, or paste with Ctrl+V</div>
+        </div>
+        <div id="виды" hidden>
+          <button id="вид-фото" class="выбран">Photo</button>
+          <button id="вид-ab" disabled>A/B</button>
+          <button id="вид-рез" disabled>Painted</button>
+        </div>
+        <div id="лупа" hidden>
+          <div id="лупа-шапка">
+            <span id="лупа-размер">512 px</span>
+            <span id="лупа-бейдж" hidden><span class="спин"></span><span id="лупа-бейдж-текст"></span></span>
+            <span class="растекание"></span>
+            <button id="лупа-минус" title="smaller window">−</button>
+            <button id="лупа-плюс" title="bigger window">+</button>
+            <button id="лупа-скрыть" title="hide the loupe (L)">×</button>
+          </div>
+          <div id="лупа-тело"><canvas id="лупа-холст"></canvas></div>
+        </div>
+        <div class="подсказка" title="drag = pan · wheel = zoom · Space = fit · L = loupe · drag the loupe to move it, wheel over it to resize · R = repaint loupe · 1–3 presets · Enter = add to queue">
+          drag to pan · wheel to zoom · the loupe paints what is under it — drag it around, wheel over it to resize</div>
+        <div id="бросок" hidden><div>drop to add the photo</div></div>
+        <div id="шов-оверлей" hidden><img id="шов-картинка" alt="seam preview">
+          <button id="шов-закрыть" title="close">×</button></div>
+      </section>
+      <div id="карточка" hidden>
+        <img id="карточка-мини" alt="">
+        <div class="карточка-текст">
+          <b id="карточка-имя"></b>
+          <div class="мелкий" id="карточка-детали"></div>
+        </div>
+        <a id="карточка-скачать" class="кнопка-ссылка" download>⬇ Save sheet</a>
+        <a id="карточка-флэт" class="кнопка-ссылка" download>⬇ Save flat</a>
+        <a id="карточка-папка" class="кнопка-ссылка" target="_blank" rel="opener">🗂 Open folder</a>
+      </div>
+    </div>
+    <aside id="панель">
+      <div id="источники">
+        <div class="строка">
+          <input id="путь" placeholder="…or type a path on this disk" spellcheck="false">
+          <button id="открыть-путь">Open</button>
+          <input type="file" id="файл" accept="image/*">
+          <button id="обзор-файл" title="choose a file">Browse</button>
+        </div>
+        <div id="список-источников" role="listbox" aria-label="Photos"></div>
+      </div>
+      <div id="пресеты" aria-label="Looks"></div>
+      <div id="слайдеры"></div>
+      <details id="тонкая-настройка">
+        <summary>Fine tuning</summary>
+        <div id="слайдеры-тонкие"></div>
+        <div class="шов-блок">
+          <button id="шов" title="paint a band across a seam — the only way to see the halo effect">Seam preview</button>
+          <label class="сетка-чек"><input type="checkbox" id="сетка-чек">
+            Show band grid (red lines)</label>
+        </div>
+      </details>
+      <div class="кнопки">
+        <button id="в-очередь" title="Enter">Add to queue (Enter)</button>
+        <button id="рендер" class="главная" title="paint one sheet right now, not through the queue">⚡ Render now</button>
+      </div>
+      <div id="очередь-шапка"></div>
+      <button id="работать" title="run the queue: sheets one by one, previews in parallel">▶ Run queue</button>
+      <div id="очередь"></div>
+    </aside>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
